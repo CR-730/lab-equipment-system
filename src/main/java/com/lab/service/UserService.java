@@ -3,7 +3,15 @@ package com.lab.service;
 import com.lab.dao.UserDAO;
 import com.lab.entity.User;
 
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 /**
  * 用户业务层（成员 A 负责）
@@ -13,7 +21,11 @@ import java.sql.SQLException;
  */
 public class UserService {
 
+    /** “记住登录”的有效天数 */
+    public static final int REMEMBER_DAYS = 7;
+
     private final UserDAO userDAO = new UserDAO();
+    private final SecureRandom random = new SecureRandom();
 
     /**
      * 登录校验：账号不存在与密码错误统一提示，避免泄露账号是否注册
@@ -85,6 +97,54 @@ public class UserService {
             throw new IllegalStateException("原密码不正确");
         }
         userDAO.updatePassword(userId, newPassword);
+        // 密码已改，之前勾选“记住登录”签发的令牌一并作废
+        userDAO.clearRememberToken(userId);
+    }
+
+    /**
+     * 勾选“记住登录”时签发令牌：返回随机令牌写入 Cookie，数据库只保存其 SHA-256 摘要
+     * <p>
+     * 7 天内再次访问系统时，AuthFilter 凭 Cookie 令牌自动登录，无需重新输入账号密码。
+     */
+    public String createRememberToken(int userId) throws SQLException {
+        byte[] randomBytes = new byte[32];
+        random.nextBytes(randomBytes);
+        String token = sha256Hex(randomBytes);
+        Timestamp expiresAt = Timestamp.from(Instant.now().plus(REMEMBER_DAYS, ChronoUnit.DAYS));
+        userDAO.updateRememberToken(userId, sha256Hex(token.getBytes(StandardCharsets.UTF_8)), expiresAt);
+        return token;
+    }
+
+    /**
+     * 凭 Cookie 中的令牌自动登录
+     *
+     * @return 用户对象；令牌不存在或已过期返回 null
+     */
+    public User loginByToken(String token) throws SQLException {
+        if (isBlank(token)) {
+            return null;
+        }
+        return userDAO.findByRememberToken(sha256Hex(token.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * 作废“记住登录”令牌（退出登录时调用）
+     */
+    public void clearRememberToken(int userId) throws SQLException {
+        userDAO.clearRememberToken(userId);
+    }
+
+    /**
+     * 计算 SHA-256 摘要并转成 64 位十六进制字符串
+     */
+    private String sha256Hex(byte[] data) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
+            return String.format("%064x", new BigInteger(1, digest));
+        } catch (NoSuchAlgorithmException e) {
+            // JDK 一定自带 SHA-256，正常情况下不会进入此分支
+            throw new IllegalStateException(e);
+        }
     }
 
     /**

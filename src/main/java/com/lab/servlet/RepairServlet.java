@@ -1,154 +1,108 @@
 package com.lab.servlet;
 
+import com.lab.entity.User;
 import com.lab.service.RepairService;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.sql.SQLException;
-import java.util.Map;
 
 /**
- * 设备故障报修 Servlet（成员 B 负责）
+ * 设备故障报修控制器
  * <p>
- * 职责：
- * 1. 报修页面与列表展示（list）：学生看自己、管理员看全部并支持状态筛选；
- * 2. 学生提交故障报修（submit）：事务写入报修单并锁定设备；
- * 3. 管理员标记已修复（fix）：事务完成报修并恢复设备正常状态。
+ * 统一入口 /repair，按 action 参数分发：
+ * list（报修页面与列表：学生看本人，管理员看全校并支持状态筛选）；
+ * submit（学生提交报修）；fix（管理员标记已修复）。
+ * 角色权限已由 AuthFilter 统一拦截，本类只处理业务流程。
  */
 @WebServlet("/repair")
-public class RepairServlet extends HttpServlet {
+public class RepairServlet extends BaseServlet {
 
     private final RepairService repairService = new RepairService();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        Map<String, Object> loginUser = getLoginUser(req);
-        if (loginUser == null) {
-            // [联调替换] 合并成员 A 的 AuthFilter 与 login.jsp 后，此处改为 /login.jsp
-            resp.sendRedirect(req.getContextPath() + "/mock_login.jsp");
-            return;
-        }
-
-        moveFlashMessages(req);
-
-        String role = String.valueOf(loginUser.get("role"));
-        int userId = (Integer) loginUser.get("id");
-        String status = req.getParameter("status");
-        status = (status == null) ? "" : status.trim();
-
-        try {
-            if ("STUDENT".equals(role)) {
-                // 学生端：加载正常状态设备供报修选择，并仅查询本人报修记录
-                req.setAttribute("normalEquipments", repairService.findNormalEquipments());
-                req.setAttribute("selectedEquipmentId", parseInt(req.getParameter("equipmentId"), 0));
-                req.setAttribute("reports", repairService.listRepairs(userId, ""));
-            } else {
-                // 管理员端：查询全校报修记录并支持状态筛选
-                req.setAttribute("reports", repairService.listRepairs(null, status));
-                req.setAttribute("status", status);
-            }
-            req.getRequestDispatcher("/repair_list.jsp").forward(req, resp);
-        } catch (SQLException e) {
-            throw new ServletException("查询报修记录失败：" + e.getMessage(), e);
-        }
+        handle(req, resp);
     }
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        Map<String, Object> loginUser = getLoginUser(req);
+        handle(req, resp);
+    }
+
+    private void handle(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+        User loginUser = getLoginUser(req);
         if (loginUser == null) {
-            resp.sendRedirect(req.getContextPath() + "/mock_login.jsp");
+            resp.sendRedirect(url(req, "/login.jsp"));
             return;
         }
 
+        boolean isAdmin = "ADMIN".equals(loginUser.getRole());
         String action = req.getParameter("action");
-        String role = String.valueOf(loginUser.get("role"));
-        int userId = (Integer) loginUser.get("id");
-
+        if (action == null) {
+            action = "list";
+        }
         try {
-            if ("submit".equals(action)) {
-                if (!"STUDENT".equals(role)) {
-                    setFlash(req, false, "仅学生账号可提交故障报修");
-                    resp.sendRedirect(req.getContextPath() + "/repair?action=list");
-                    return;
-                }
-                int equipmentId = parseInt(req.getParameter("equipmentId"), 0);
-                String description = req.getParameter("description");
-                String error = repairService.submitRepair(userId, equipmentId, description);
-                setFlash(req, error == null, error == null ? "报修已提交，设备已自动锁定为“维修中”" : error);
-                resp.sendRedirect(req.getContextPath() + "/repair?action=list");
-            } else if ("fix".equals(action)) {
-                if (!"ADMIN".equals(role)) {
-                    setFlash(req, false, "无权执行管理员操作");
-                    resp.sendRedirect(req.getContextPath() + "/repair?action=list");
-                    return;
-                }
-                int id = parseInt(req.getParameter("id"), 0);
-                String error = repairService.markFixed(id);
-                setFlash(req, error == null, error == null ? "已标记为“已修复”，设备已恢复正常可借" : error);
-
-                StringBuilder redirectUrl = new StringBuilder(req.getContextPath()).append("/repair?action=list");
-                String status = req.getParameter("status");
-                if (status != null && !status.trim().isEmpty()) {
-                    redirectUrl.append("&status=").append(URLEncoder.encode(status.trim(), "UTF-8"));
-                }
-                resp.sendRedirect(redirectUrl.toString());
-            } else {
-                resp.sendRedirect(req.getContextPath() + "/repair?action=list");
+            switch (action) {
+                case "list":
+                    list(req, resp, isAdmin, loginUser.getId());
+                    break;
+                case "submit":
+                    String error = repairService.submitRepair(loginUser.getId(),
+                            intParam(req, "equipmentId", 0), req.getParameter("description"));
+                    if (error == null) {
+                        flash(req, "报修已提交，设备已自动锁定为“维修中”");
+                    } else {
+                        flashError(req, error);
+                    }
+                    resp.sendRedirect(url(req, "/repair?action=list"));
+                    break;
+                case "fix":
+                    String fixError = repairService.markFixed(intParam(req, "id", 0));
+                    if (fixError == null) {
+                        flash(req, "已标记为“已修复”，设备已恢复正常可借");
+                    } else {
+                        flashError(req, fixError);
+                    }
+                    resp.sendRedirect(listUrl(req, param(req, "status")));
+                    break;
+                default:
+                    resp.sendRedirect(url(req, "/equipment?action=list"));
             }
         } catch (SQLException e) {
-            throw new ServletException("处理报修操作失败：" + e.getMessage(), e);
+            throw new ServletException("报修业务处理失败：" + e.getMessage(), e);
         }
     }
 
-    // ==================== 内部工具方法 ====================
-
-    // [联调替换] 合并成员 A 的 User 类后，将此处改为 (User) session.getAttribute("loginUser")
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> getLoginUser(HttpServletRequest req) {
-        HttpSession session = req.getSession(false);
-        if (session == null) {
-            return null;
+    /**
+     * 报修页面：学生端加载可选设备并只查本人记录；管理员端查全校记录并支持状态筛选
+     */
+    private void list(HttpServletRequest req, HttpServletResponse resp, boolean isAdmin, int userId)
+            throws SQLException, ServletException, IOException {
+        String status = isAdmin ? param(req, "status") : "";
+        if (isAdmin) {
+            req.setAttribute("status", status);
+            req.setAttribute("reports", repairService.listRepairs(null, status));
+        } else {
+            req.setAttribute("normalEquipments", repairService.findNormalEquipments());
+            req.setAttribute("selectedEquipmentId", intParam(req, "equipmentId", 0));
+            req.setAttribute("reports", repairService.listRepairs(userId, ""));
         }
-        Object obj = session.getAttribute("loginUser");
-        return (obj instanceof Map) ? (Map<String, Object>) obj : null;
+        req.getRequestDispatcher("/repair_list.jsp").forward(req, resp);
     }
 
-    private void setFlash(HttpServletRequest req, boolean success, String message) {
-        req.getSession().setAttribute(success ? "flashMsg" : "flashError", message);
-    }
-
-    private void moveFlashMessages(HttpServletRequest req) {
-        HttpSession session = req.getSession(false);
-        if (session == null) {
-            return;
+    /**
+     * 报修列表地址：保留管理员的状态筛选
+     */
+    private String listUrl(HttpServletRequest req, String status) throws IOException {
+        StringBuilder target = new StringBuilder(url(req, "/repair?action=list"));
+        if (!status.isEmpty()) {
+            target.append("&status=").append(URLEncoder.encode(status, "UTF-8"));
         }
-        Object msg = session.getAttribute("flashMsg");
-        if (msg != null) {
-            req.setAttribute("msg", msg);
-            session.removeAttribute("flashMsg");
-        }
-        Object error = session.getAttribute("flashError");
-        if (error != null) {
-            req.setAttribute("error", error);
-            session.removeAttribute("flashError");
-        }
-    }
-
-    private int parseInt(String value, int defaultValue) {
-        if (value == null || value.trim().isEmpty()) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(value.trim());
-        } catch (NumberFormatException e) {
-            return defaultValue;
-        }
+        return target.toString();
     }
 }

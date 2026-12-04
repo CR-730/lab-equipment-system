@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 
 /**
  * 用户表数据访问层（成员 A 负责）
@@ -84,6 +85,49 @@ public class UserDAO {
             ps.setString(1, newPassword);
             ps.setInt(2, userId);
             return ps.executeUpdate();
+        }
+    }
+
+    /**
+     * 写入“记住登录”令牌摘要与过期时间（同一账号同一时间只保留最近一次的令牌）
+     */
+    public int updateRememberToken(int userId, String tokenHash, Timestamp expiresAt) throws SQLException {
+        String sql = "UPDATE users SET remember_token = ?, remember_expires = ? WHERE id = ?";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, tokenHash);
+            ps.setTimestamp(2, expiresAt);
+            ps.setInt(3, userId);
+            return ps.executeUpdate();
+        }
+    }
+
+    /**
+     * 清除“记住登录”令牌（退出登录、修改密码时调用）
+     */
+    public int clearRememberToken(int userId) throws SQLException {
+        String sql = "UPDATE users SET remember_token = NULL, remember_expires = NULL WHERE id = ?";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, userId);
+            return ps.executeUpdate();
+        }
+    }
+
+    /**
+     * 根据令牌摘要查询仍未过期的用户，用于 Cookie 自动登录
+     *
+     * @return 用户对象；令牌无效或已过期返回 null
+     */
+    public User findByRememberToken(String tokenHash) throws SQLException {
+        String sql = "SELECT id, username, password, real_name, role, created_at FROM users "
+                + "WHERE remember_token = ? AND remember_expires > NOW()";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, tokenHash);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? mapRow(rs) : null;
+            }
         }
     }
 

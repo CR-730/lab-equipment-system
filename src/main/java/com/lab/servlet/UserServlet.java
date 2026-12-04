@@ -1,26 +1,25 @@
 package com.lab.servlet;
 
 import com.lab.entity.User;
+import com.lab.filter.AuthFilter;
 import com.lab.service.UserService;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
-import java.net.URLEncoder;
 import java.sql.SQLException;
 
 /**
- * 用户认证控制器（成员 A 负责）
+ * 用户认证控制器
  * <p>
  * 统一入口 /user，按 action 参数分发：login / register / logout / changePwd。
  * 本类只做三件事：取参数 -> 调 Service -> 转发或重定向，不写任何 SQL。
  */
 @WebServlet("/user")
-public class UserServlet extends HttpServlet {
+public class UserServlet extends BaseServlet {
 
     private final UserService userService = new UserService();
 
@@ -53,7 +52,7 @@ public class UserServlet extends HttpServlet {
                 changePwd(req, resp);
                 break;
             default:
-                resp.sendRedirect(req.getContextPath() + "/login.jsp");
+                resp.sendRedirect(url(req, "/login.jsp"));
         }
     }
 
@@ -61,20 +60,30 @@ public class UserServlet extends HttpServlet {
      * 登录：校验通过后将 User 写入 Session（键名 loginUser），统一跳转设备大厅
      */
     private void login(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        String username = req.getParameter("username");
+        String username = param(req, "username");
         try {
             User user = userService.login(username, req.getParameter("password"));
+            // 先确保会话已存在，再更换会话 ID（防止会话固定攻击），然后保存登录用户
             HttpSession session = req.getSession();
-            // 登录成功后更换会话 ID，防止会话固定攻击
             req.changeSessionId();
             session.setAttribute("loginUser", user);
-            resp.sendRedirect(req.getContextPath() + "/equipment?action=list");
+
+            // 勾选“记住登录”：签发令牌写入 Cookie，7 天内再次访问免输密码
+            if (req.getParameter("rememberMe") != null) {
+                String token = userService.createRememberToken(user.getId());
+                setCookie(req, resp, AuthFilter.REMEMBER_COOKIE, token,
+                        UserService.REMEMBER_DAYS * 24 * 60 * 60);
+            } else {
+                setCookie(req, resp, AuthFilter.REMEMBER_COOKIE, "", 0);
+            }
+            resp.sendRedirect(url(req, "/equipment?action=list"));
         } catch (IllegalStateException e) {
             // 回填账号并回显错误信息
             req.setAttribute("username", username);
             req.setAttribute("error", e.getMessage());
             req.getRequestDispatcher("/login.jsp").forward(req, resp);
         } catch (SQLException e) {
+            req.setAttribute("username", username);
             req.setAttribute("error", "数据库访问异常，请确认 MySQL 服务已启动");
             req.getRequestDispatcher("/login.jsp").forward(req, resp);
         }
@@ -84,13 +93,13 @@ public class UserServlet extends HttpServlet {
      * 注册：成功后重定向登录页并提示，失败时回填表单
      */
     private void register(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        String username = req.getParameter("username");
-        String realName = req.getParameter("realName");
+        String username = param(req, "username");
+        String realName = param(req, "realName");
         try {
             userService.register(username, realName,
                     req.getParameter("password"), req.getParameter("confirmPassword"));
-            String msg = URLEncoder.encode("注册成功，请使用新账号登录", "UTF-8");
-            resp.sendRedirect(req.getContextPath() + "/login.jsp?msg=" + msg);
+            flash(req, "注册成功，请使用新账号登录");
+            resp.sendRedirect(url(req, "/login.jsp"));
         } catch (IllegalStateException e) {
             req.setAttribute("username", username);
             req.setAttribute("realName", realName);
@@ -103,23 +112,31 @@ public class UserServlet extends HttpServlet {
     }
 
     /**
-     * 退出登录：销毁 Session 并回到登录页
+     * 退出登录：作废“记住登录”令牌并清除 Cookie，销毁 Session 后回到登录页
      */
-    private void logout(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        HttpSession session = req.getSession(false);
-        if (session != null) {
-            session.invalidate();
+    private void logout(HttpServletRequest req, HttpServletResponse resp) throws IOException, ServletException {
+        User loginUser = getLoginUser(req);
+        if (loginUser != null) {
+            try {
+                userService.clearRememberToken(loginUser.getId());
+            } catch (SQLException e) {
+                throw new ServletException("退出登录时清除令牌失败：" + e.getMessage(), e);
+            }
         }
-        resp.sendRedirect(req.getContextPath() + "/login.jsp");
+        setCookie(req, resp, AuthFilter.REMEMBER_COOKIE, "", 0);
+        if (req.getSession(false) != null) {
+            req.getSession(false).invalidate();
+        }
+        resp.sendRedirect(url(req, "/login.jsp"));
     }
 
     /**
-     * 修改密码：需已登录，成功后重定向个人中心提示
+     * 修改密码：成功后重定向个人中心并提示
      */
     private void changePwd(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        User loginUser = (User) req.getSession().getAttribute("loginUser");
+        User loginUser = getLoginUser(req);
         if (loginUser == null) {
-            resp.sendRedirect(req.getContextPath() + "/login.jsp");
+            resp.sendRedirect(url(req, "/login.jsp"));
             return;
         }
         try {
@@ -127,8 +144,8 @@ public class UserServlet extends HttpServlet {
                     req.getParameter("oldPassword"),
                     req.getParameter("newPassword"),
                     req.getParameter("confirmPassword"));
-            String msg = URLEncoder.encode("密码修改成功", "UTF-8");
-            resp.sendRedirect(req.getContextPath() + "/profile.jsp?msg=" + msg);
+            flash(req, "密码修改成功，下次登录请使用新密码");
+            resp.sendRedirect(url(req, "/profile.jsp"));
         } catch (IllegalStateException e) {
             req.setAttribute("error", e.getMessage());
             req.getRequestDispatcher("/profile.jsp").forward(req, resp);

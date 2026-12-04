@@ -1,6 +1,7 @@
 package com.lab.filter;
 
 import com.lab.entity.User;
+import com.lab.service.UserService;
 
 import javax.servlet.Filter;
 import javax.servlet.FilterChain;
@@ -8,30 +9,41 @@ import javax.servlet.FilterConfig;
 import javax.servlet.ServletException;
 import javax.servlet.ServletRequest;
 import javax.servlet.ServletResponse;
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 登录态与角色权限拦截过滤器（成员 A 负责）
+ * 登录态与角色权限拦截过滤器
  * <p>
  * 执行顺序约定：必须在 WEB-INF/web.xml 中排在 EncodingFilter 之后注册（不使用 @WebFilter），
  * 保证读取参数前已完成 UTF-8 编码设置。
  * <p>
- * 拦截规则：
- * 1. 登录/注册页、登录注册接口、静态资源、欢迎页直接放行；
- * 2. 未登录访问受保护资源：重定向到登录页并提示；
- * 3. 学生访问管理员专属 action：拦截并跳回设备大厅提示无权限。
+ * 所有页面的访问权限都集中在本类一处配置（功能隔离）：
+ * 1. 登录/注册页与公开接口直接放行；
+ * 2. 未登录：尝试用“记住登录”Cookie 自动登录，失败则重定向登录页；
+ * 3. 角色与 action 所需角色不符：拦截并跳回设备大厅；业务 JSP 只能由 Servlet 转发进入。
+ * 学生只能看到自己的借用/报修数据（由各 Service 按登录用户 ID 查询），管理员才能审批与维护台账。
  */
 public class AuthFilter implements Filter {
+
+    /** “记住登录”Cookie 的名称（UserServlet 写入，本类读取） */
+    public static final String REMEMBER_COOKIE = "rememberToken";
 
     /** 无需登录即可访问的页面 */
     private static final Set<String> PUBLIC_PAGES = new HashSet<>(Arrays.asList(
             "", "/", "/index.jsp", "/login.jsp", "/register.jsp", "/favicon.ico"
+    ));
+
+    /** 允许浏览器直接访问的 JSP（其余业务 JSP 只能由 Servlet 转发进入） */
+    private static final Set<String> DIRECT_JSP_PAGES = new HashSet<>(Arrays.asList(
+            "/index.jsp", "/login.jsp", "/register.jsp", "/profile.jsp"
     ));
 
     /** 无需登录即可访问的 /user 接口 action */
@@ -39,15 +51,18 @@ public class AuthFilter implements Filter {
             "login", "register", "logout"
     ));
 
-    /** 管理员专属 action：设备台账维护 */
-    private static final Set<String> ADMIN_EQUIPMENT_ACTIONS = new HashSet<>(Arrays.asList(
-            "toAdd", "toEdit", "save", "toggleStatus", "delete"
+    /** 管理员专属 action：设备台账维护、借用审批与归还、报修处理 */
+    private static final Set<String> ADMIN_ACTIONS = new HashSet<>(Arrays.asList(
+            "toAdd", "toEdit", "save", "toggleStatus", "delete",
+            "adminList", "approve", "reject", "returnEq", "fix"
     ));
 
-    /** 管理员专属 action：借用审批与报修处理（成员 B 的模块） */
-    private static final Set<String> ADMIN_BORROW_ACTIONS = new HashSet<>(Arrays.asList(
-            "adminList", "approve", "reject", "returnEq"
+    /** 学生专属 action：发起/取消借用申请、提交故障报修 */
+    private static final Set<String> STUDENT_ACTIONS = new HashSet<>(Arrays.asList(
+            "toApply", "apply", "cancel", "myList", "submit"
     ));
+
+    private final UserService userService = new UserService();
 
     @Override
     public void init(FilterConfig filterConfig) {
@@ -70,23 +85,39 @@ public class AuthFilter implements Filter {
             return;
         }
 
-        // 2. 未登录：重定向登录页，并通过 Session 传递一次性提示
+        // 2. 读取登录态；Session 中没有时，尝试用“记住登录”Cookie 自动登录
         HttpSession session = req.getSession(false);
         User loginUser = session == null ? null : (User) session.getAttribute("loginUser");
+        if (loginUser == null) {
+            loginUser = loginByRememberCookie(req);
+            if (loginUser != null) {
+                req.getSession(true).setAttribute("loginUser", loginUser);
+            }
+        }
+
+        // 3. 仍未登录：重定向登录页，并通过 Session 传递一次性提示
         if (loginUser == null) {
             req.getSession(true).setAttribute("flashError", "请先登录后再访问该页面");
             resp.sendRedirect(contextPath + "/login.jsp");
             return;
         }
 
-        // 3. 已登录但学生访问管理员专属功能：拦截并跳回设备大厅
-        if (!"ADMIN".equals(loginUser.getRole()) && isAdminOnly(path, action)) {
-            req.getSession().setAttribute("flashError", "无权限访问该管理功能，已返回设备大厅");
+        // 4. 角色与 action 所需角色不符：拦截并跳回设备大厅
+        String requiredRole = requiredRole(action);
+        if (requiredRole != null && !requiredRole.equals(loginUser.getRole())) {
+            req.getSession().setAttribute("flashError",
+                    "ADMIN".equals(loginUser.getRole()) ? "该功能仅学生账号可用" : "无权限使用该管理功能");
             resp.sendRedirect(contextPath + "/equipment?action=list");
             return;
         }
 
-        // 4. 放行给下一个过滤器或目标 Servlet/JSP
+        // 5. 业务 JSP 只能由 Servlet 转发进入，禁止浏览器直接敲地址访问
+        if (path.endsWith(".jsp") && !DIRECT_JSP_PAGES.contains(path)) {
+            resp.sendRedirect(contextPath + "/equipment?action=list");
+            return;
+        }
+
+        // 6. 放行给目标 Servlet/JSP
         chain.doFilter(req, resp);
     }
 
@@ -101,22 +132,36 @@ public class AuthFilter implements Filter {
     }
 
     /**
-     * 判断当前请求是否属于管理员专属功能（按 Servlet 路径 + action 判定）
+     * 返回访问该 action 所需的角色；两种角色都可访问时返回 null
      */
-    private boolean isAdminOnly(String path, String action) {
-        if (path.startsWith("/admin/")) {
-            return true;
-        }
+    private String requiredRole(String action) {
         if (action == null) {
-            return false;
+            return null;
         }
-        if ("/equipment".equals(path)) {
-            return ADMIN_EQUIPMENT_ACTIONS.contains(action);
+        if (ADMIN_ACTIONS.contains(action)) {
+            return "ADMIN";
         }
-        if ("/borrow".equals(path)) {
-            return ADMIN_BORROW_ACTIONS.contains(action);
+        return STUDENT_ACTIONS.contains(action) ? "STUDENT" : null;
+    }
+
+    /**
+     * 读取“记住登录”Cookie 并自动登录；无 Cookie、令牌失效或数据库异常时返回 null
+     */
+    private User loginByRememberCookie(HttpServletRequest req) {
+        Cookie[] cookies = req.getCookies();
+        if (cookies == null) {
+            return null;
         }
-        return "/repair".equals(path) && "fix".equals(action);
+        for (Cookie cookie : cookies) {
+            if (REMEMBER_COOKIE.equals(cookie.getName())) {
+                try {
+                    return userService.loginByToken(cookie.getValue());
+                } catch (SQLException e) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     /**

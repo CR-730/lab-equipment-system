@@ -1,7 +1,9 @@
 package com.lab.service;
 
 import com.lab.dao.BorrowDAO;
+import com.lab.dao.EquipmentDAO;
 import com.lab.entity.BorrowRecord;
+import com.lab.entity.Equipment;
 import com.lab.util.DBUtil;
 
 import java.sql.Connection;
@@ -12,30 +14,25 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 设备借用业务 Service（成员 B 负责）
+ * 设备借用业务层
  * <p>
  * 职责：
  * 1. 封装借用申请提交、取消、审批通过/驳回、确认归还等业务规则校验；
- * 2. 使用 JDBC 手动事务控制跨表一致性（审批扣库存、归还复库存）；
- * 3. 提供分页记录查询与管理员状态统计看板数据。
+ * 2. 使用 JDBC 手动事务控制跨表一致性（审批扣库存、归还复库存）。
  */
 public class BorrowService {
 
     private final BorrowDAO borrowDAO = new BorrowDAO();
+    private final EquipmentDAO equipmentDAO = new EquipmentDAO();
 
     /**
      * 学生提交借用申请（暂不扣库存，初始状态 PENDING）
      *
-     * @param userId             当前学生 ID
-     * @param equipmentId        借用设备 ID
-     * @param borrowQty          借用数量
-     * @param expectedReturnDate 预计归还日期
-     * @param reason             借用理由
      * @return null 表示成功，否则返回错误提示信息
      */
     public String submitBorrow(int userId, int equipmentId, int borrowQty,
                                Date expectedReturnDate, String reason) throws SQLException {
-        // 1. 基础参数校验（Guard Clause 提前返回）
+        // 1. 基础参数校验
         if (equipmentId <= 0) {
             return "请选择需要借用的设备";
         }
@@ -45,25 +42,24 @@ public class BorrowService {
         if (expectedReturnDate == null || expectedReturnDate.toLocalDate().isBefore(LocalDate.now())) {
             return "预计归还日期不能早于今天";
         }
-        if (reason == null || reason.trim().isEmpty()) {
+        String trimmedReason = reason == null ? "" : reason.trim();
+        if (trimmedReason.isEmpty()) {
             return "请填写借用理由";
         }
-        String trimmedReason = reason.trim();
         if (trimmedReason.length() > 255) {
             return "借用理由长度不能超过 255 个字符";
         }
 
         // 2. 查库核验设备实时状态与可用库存（防止绕过前端提交）
-        Map<String, Object> eq = borrowDAO.findEquipmentSummary(equipmentId);
-        if (eq == null) {
+        Equipment equipment = equipmentDAO.findById(equipmentId);
+        if (equipment == null) {
             return "所选设备不存在";
         }
-        if (!"NORMAL".equals(eq.get("status"))) {
+        if (!"NORMAL".equals(equipment.getStatus())) {
             return "该设备当前处于维修中或已下架状态，暂不可借用";
         }
-        int availableQty = (Integer) eq.get("availableQty");
-        if (availableQty < borrowQty) {
-            return "可用库存不足，当前仅剩余 " + availableQty + " 台";
+        if (equipment.getAvailableQty() < borrowQty) {
+            return "可用库存不足，当前仅剩余 " + equipment.getAvailableQty() + " 台";
         }
 
         // 3. 写入待审批记录
@@ -73,7 +69,6 @@ public class BorrowService {
         record.setBorrowQty(borrowQty);
         record.setExpectedReturnDate(expectedReturnDate);
         record.setReason(trimmedReason);
-
         return borrowDAO.insert(record) == 1 ? null : "提交失败，请稍后重试";
     }
 
@@ -83,9 +78,6 @@ public class BorrowService {
      * @return null 表示成功，否则返回错误提示
      */
     public String cancelBorrow(int recordId, int userId) throws SQLException {
-        if (recordId <= 0) {
-            return "借用记录参数无效";
-        }
         int rows = borrowDAO.cancelPendingByUser(recordId, userId);
         return rows == 1 ? null : "取消失败：记录不存在、无权操作或当前状态已不可取消";
     }
@@ -93,14 +85,9 @@ public class BorrowService {
     /**
      * 管理员审批通过借用申请（JDBC 事务：扣设备库存 + 更新记录为 BORROWED）
      *
-     * @param recordId 借用记录 ID
      * @return null 表示成功，否则返回错误提示
      */
     public String approveBorrow(int recordId) throws SQLException {
-        if (recordId <= 0) {
-            return "借用记录参数无效";
-        }
-
         Connection conn = null;
         try {
             conn = DBUtil.getConnection();
@@ -115,14 +102,13 @@ public class BorrowService {
             }
 
             // 2. 扣减设备可用库存（delta < 0，内部校验 status='NORMAL' 且库存足够）
-            // [联调替换] 合并成员 A 后改为调用 equipmentDAO.updateAvailableQty(conn, ...)
-            int eqRows = borrowDAO.updateEquipmentAvailableQty(conn, record.getEquipmentId(), -record.getBorrowQty());
+            int eqRows = equipmentDAO.updateAvailableQty(conn, record.getEquipmentId(), -record.getBorrowQty());
             if (eqRows != 1) {
                 DBUtil.rollbackQuietly(conn);
                 return "审批失败：设备库存不足或设备正在维修/已下架";
             }
 
-            // 3. 更新借用记录状态为 BORROWED（严密校验受影响行数必须 == 1）
+            // 3. 更新借用记录状态为 BORROWED（校验受影响行数必须 == 1）
             int recRows = borrowDAO.approveBorrow(conn, recordId);
             if (recRows != 1) {
                 DBUtil.rollbackQuietly(conn);
@@ -145,32 +131,23 @@ public class BorrowService {
      * @return null 表示成功，否则返回错误提示
      */
     public String rejectBorrow(int recordId, String rejectReason) throws SQLException {
-        if (recordId <= 0) {
-            return "借用记录参数无效";
-        }
-        if (rejectReason == null || rejectReason.trim().isEmpty()) {
+        String reason = rejectReason == null ? "" : rejectReason.trim();
+        if (reason.isEmpty()) {
             return "请填写驳回理由";
         }
-        String trimmedReason = rejectReason.trim();
-        if (trimmedReason.length() > 255) {
+        if (reason.length() > 255) {
             return "驳回理由长度不能超过 255 个字符";
         }
-
-        int rows = borrowDAO.rejectBorrow(recordId, trimmedReason);
+        int rows = borrowDAO.rejectBorrow(recordId, reason);
         return rows == 1 ? null : "驳回失败：记录不存在或当前状态不是待审批";
     }
 
     /**
      * 管理员确认设备归还（JDBC 事务：更新记录为 RETURNED + 恢复设备可用库存）
      *
-     * @param recordId 借用记录 ID
      * @return null 表示成功，否则返回错误提示
      */
     public String returnEquipment(int recordId) throws SQLException {
-        if (recordId <= 0) {
-            return "借用记录参数无效";
-        }
-
         Connection conn = null;
         try {
             conn = DBUtil.getConnection();
@@ -184,16 +161,15 @@ public class BorrowService {
                 return "归还失败：记录不存在或当前状态不是借出中";
             }
 
-            // 2. 更新借用状态为 RETURNED 并记录实际归还日期（校验受影响行数 == 1）
+            // 2. 更新借用状态为 RETURNED 并记录实际归还日期
             int recRows = borrowDAO.returnEquipment(conn, recordId);
             if (recRows != 1) {
                 DBUtil.rollbackQuietly(conn);
                 return "归还失败：借用记录状态已被其他操作修改";
             }
 
-            // 3. 恢复设备可用库存（delta > 0，不限制设备状态，校验恢复后不超过总数量）
-            // [联调替换] 合并成员 A 后改为调用 equipmentDAO.updateAvailableQty(conn, ...)
-            int eqRows = borrowDAO.updateEquipmentAvailableQty(conn, record.getEquipmentId(), record.getBorrowQty());
+            // 3. 恢复设备可用库存（delta > 0，校验恢复后不超过设备总数量）
+            int eqRows = equipmentDAO.updateAvailableQty(conn, record.getEquipmentId(), record.getBorrowQty());
             if (eqRows != 1) {
                 DBUtil.rollbackQuietly(conn);
                 return "归还失败：恢复库存超出设备总数量或设备不存在";
@@ -221,13 +197,5 @@ public class BorrowService {
 
     public Map<String, Integer> getDashboardStats() throws SQLException {
         return borrowDAO.getDashboardStats();
-    }
-
-    public Map<String, Object> findEquipmentSummary(int equipmentId) throws SQLException {
-        return borrowDAO.findEquipmentSummary(equipmentId);
-    }
-
-    public List<Map<String, Object>> findAvailableNormalEquipments() throws SQLException {
-        return borrowDAO.findAvailableNormalEquipments();
     }
 }

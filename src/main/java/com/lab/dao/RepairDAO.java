@@ -8,22 +8,19 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
- * 设备故障报修 DAO（成员 B 负责）
+ * 设备故障报修 DAO
  * <p>
  * 职责：
  * 1. 封装 repair_reports 表的报修单写入、状态更新与联表列表查询；
- * 2. 提供 hasAnyRepairRecords 跨表契约方法，供成员 A 安全删除设备前校验；
- * 3. 在成员 A 的 EquipmentDAO 尚未合并前，暂代提供设备状态查询与联动更新。
+ * 2. 提供 hasAnyRepairRecords 方法，供设备模块安全删除前校验历史报修记录。
  */
 public class RepairDAO {
 
     /**
-     * 【5.3 跨表契约】检查指定设备是否存在任意历史报修记录（供成员 A 安全删除前调用）
+     * 检查指定设备是否存在任意历史报修记录（供设备模块安全删除前调用）
      *
      * @param equipmentId 设备 ID
      * @return true 表示存在历史报修记录，禁止物理删除
@@ -171,83 +168,6 @@ public class RepairDAO {
                 r.setReporterUsername(rs.getString("reporter_username"));
                 r.setReporterName(rs.getString("reporter_name"));
                 list.add(r);
-            }
-            return list;
-        } finally {
-            DBUtil.close(rs, ps, conn);
-        }
-    }
-
-    // ==================== 以下跨表设备方法仅用于 dev-b 独立自测 ====================
-    // [联调替换] 合并成员 A 的 EquipmentDAO 后，可统一切换为调用 EquipmentDAO.updateStatus
-
-    /**
-     * [联调替换] 事务内查询设备当前状态（用于校验是否允许报修）
-     */
-    public String findEquipmentStatus(Connection conn, int equipmentId) throws SQLException {
-        String sql = "SELECT status FROM equipments WHERE id = ?";
-        PreparedStatement ps = null;
-        ResultSet rs = null;
-        try {
-            ps = conn.prepareStatement(sql);
-            ps.setInt(1, equipmentId);
-            rs = ps.executeQuery();
-            return rs.next() ? rs.getString("status") : null;
-        } finally {
-            DBUtil.close(rs, ps, null);
-        }
-    }
-
-    /**
-     * [联调替换] 事务内联动更新设备状态（报修锁定为 REPAIRING，修复恢复为 NORMAL）
-     *
-     * @param conn        事务连接
-     * @param equipmentId 设备 ID
-     * @param targetState 目标状态（REPAIRING / NORMAL）
-     * @return 受影响行数（通过前置状态条件防止并发冲突，必须 == 1）
-     */
-    public int updateEquipmentStatus(Connection conn, int equipmentId, String targetState) throws SQLException {
-        String sql;
-        if ("REPAIRING".equals(targetState)) {
-            // 仅正常设备允许被报修锁定
-            sql = "UPDATE equipments SET status = ? WHERE id = ? AND status = 'NORMAL'";
-        } else if ("NORMAL".equals(targetState)) {
-            // 仅维修中设备允许通过修复恢复正常
-            sql = "UPDATE equipments SET status = ? WHERE id = ? AND status = 'REPAIRING'";
-        } else {
-            sql = "UPDATE equipments SET status = ? WHERE id = ?";
-        }
-        PreparedStatement ps = null;
-        try {
-            ps = conn.prepareStatement(sql);
-            ps.setString(1, targetState);
-            ps.setInt(2, equipmentId);
-            return ps.executeUpdate();
-        } finally {
-            DBUtil.close(ps, null);
-        }
-    }
-
-    /**
-     * [联调替换] 查询所有正常状态设备（供学生报修页面下拉选择设备）
-     */
-    public List<Map<String, Object>> findNormalEquipments() throws SQLException {
-        String sql = "SELECT id, name, category, location FROM equipments WHERE status = 'NORMAL' ORDER BY id ASC";
-        List<Map<String, Object>> list = new ArrayList<>();
-        Connection conn = null;
-        PreparedStatement ps = null;
-        ResultSet rs = null;
-        try {
-            conn = DBUtil.getConnection();
-            ps = conn.prepareStatement(sql);
-            rs = ps.executeQuery();
-            while (rs.next()) {
-                Map<String, Object> eq = new HashMap<>();
-                eq.put("id", rs.getInt("id"));
-                eq.put("name", rs.getString("name"));
-                eq.put("category", rs.getString("category"));
-                eq.put("location", rs.getString("location"));
-                list.add(eq);
             }
             return list;
         } finally {

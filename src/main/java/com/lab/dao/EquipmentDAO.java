@@ -16,7 +16,7 @@ import java.util.List;
  * 职责：
  * 1. 设备大厅的多条件查询与真分页（LIMIT offset, pageSize）；
  * 2. 设备台账的增删改与状态切换；
- * 3. 向成员 B 暴露两个“事务内”方法：更新可用库存、更新设备状态（由 Service 传入同一 Connection）。
+ * 3. 向借用/报修模块暴露两个“事务内”方法：更新可用库存、更新设备状态（由 Service 传入同一 Connection）。
  */
 public class EquipmentDAO {
 
@@ -116,15 +116,15 @@ public class EquipmentDAO {
     }
 
     /**
-     * 更新设备状态（管理员上下架使用；报修模块请使用事务重载方法）
+     * 带前置条件地更新设备状态（管理员上下架使用）
+     *
+     * @param from 当前必须处于的状态，不匹配则不更新（防止并发下重复操作）
+     * @param to   目标状态
+     * @return 受影响行数，0 表示状态已被其他操作改变
      */
-    public int updateStatus(int id, String status) throws SQLException {
-        String sql = "UPDATE equipments SET status = ? WHERE id = ?";
-        try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, status);
-            ps.setInt(2, id);
-            return ps.executeUpdate();
+    public int updateStatus(int id, String from, String to) throws SQLException {
+        try (Connection conn = DBUtil.getConnection()) {
+            return updateStatus(conn, id, from, to);
         }
     }
 
@@ -167,52 +167,53 @@ public class EquipmentDAO {
     }
 
     /**
-     * 【跨表契约】事务内更新设备状态（供成员 B 的报修/修复事务调用）
+     * 【跨表契约】事务内更新设备状态（供成员 B 的报修/修复事务调用，由 Service 传入同一 Connection）
      *
-     * @param status NORMAL / REPAIRING / OFFLINE
-     * @return 受影响行数
+     * @param from 当前必须处于的状态，例如报修锁定要求 from=NORMAL，修复要求 from=REPAIRING
+     * @param to   目标状态
+     * @return 受影响行数，0 表示状态不满足前置条件
      */
-    public int updateStatus(Connection conn, int equipmentId, String status) throws SQLException {
-        String sql = "UPDATE equipments SET status = ? WHERE id = ?";
+    public int updateStatus(Connection conn, int id, String from, String to) throws SQLException {
+        String sql = "UPDATE equipments SET status = ? WHERE id = ? AND status = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, status);
-            ps.setInt(2, equipmentId);
+            ps.setString(1, to);
+            ps.setInt(2, id);
+            ps.setString(3, from);
             return ps.executeUpdate();
         }
     }
 
     /**
-     * 检查设备是否存在任意历史借用记录（安全删除前置校验）
-     * <p>
-     * TODO 联调时替换为成员 B 提供的 BorrowDAO.hasAnyBorrowRecords(equipmentId)，
-     *      开发阶段直接查询 borrow_records 表，保证成员 A 可独立自测。
+     * 查询状态正常且有可用库存的设备（借用申请下拉列表）
      */
-    public boolean hasAnyBorrowRecords(int equipmentId) throws SQLException {
-        String sql = "SELECT 1 FROM borrow_records WHERE equipment_id = ? LIMIT 1";
-        try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, equipmentId);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
-            }
-        }
+    public List<Equipment> findNormalWithStock() throws SQLException {
+        String sql = "SELECT id, name, category, location, total_qty, available_qty, status, created_at"
+                + " FROM equipments WHERE status = 'NORMAL' AND available_qty > 0 ORDER BY id ASC";
+        return queryList(sql);
     }
 
     /**
-     * 检查设备是否存在任意历史报修记录（安全删除前置校验）
-     * <p>
-     * TODO 联调时替换为成员 B 提供的 RepairDAO.hasAnyRepairRecords(equipmentId)，
-     *      开发阶段直接查询 repair_reports 表，保证成员 A 可独立自测。
+     * 查询状态正常的设备（故障报修下拉列表；不要求有库存，因为借出中的设备也可能需要报修）
      */
-    public boolean hasAnyRepairRecords(int equipmentId) throws SQLException {
-        String sql = "SELECT 1 FROM repair_reports WHERE equipment_id = ? LIMIT 1";
+    public List<Equipment> findNormal() throws SQLException {
+        String sql = "SELECT id, name, category, location, total_qty, available_qty, status, created_at"
+                + " FROM equipments WHERE status = 'NORMAL' ORDER BY id ASC";
+        return queryList(sql);
+    }
+
+    /**
+     * 执行不带参数的查询并封装为列表
+     */
+    private List<Equipment> queryList(String sql) throws SQLException {
+        List<Equipment> list = new ArrayList<>();
         try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, equipmentId);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                list.add(mapRow(rs));
             }
         }
+        return list;
     }
 
     /**

@@ -1,7 +1,10 @@
 package com.lab.service;
 
+import com.lab.dao.BorrowDAO;
 import com.lab.dao.EquipmentDAO;
+import com.lab.dao.RepairDAO;
 import com.lab.entity.Equipment;
+import com.lab.util.Page;
 
 import java.sql.SQLException;
 import java.util.Arrays;
@@ -10,7 +13,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 设备业务层（成员 A 负责）
+ * 设备业务层
  * <p>
  * 集中处理设备大厅筛选分页、设备增删改、上下架与安全删除的业务规则；
  * 业务规则不通过时抛出 IllegalStateException，由 Servlet 捕获返回提示。
@@ -26,6 +29,8 @@ public class EquipmentService {
             new HashSet<>(Arrays.asList("NORMAL", "REPAIRING", "OFFLINE"));
 
     private final EquipmentDAO equipmentDAO = new EquipmentDAO();
+    private final BorrowDAO borrowDAO = new BorrowDAO();
+    private final RepairDAO repairDAO = new RepairDAO();
 
     /**
      * 设备大厅分页查询
@@ -36,7 +41,7 @@ public class EquipmentService {
      * @param status   状态筛选（可为空）
      * @param pageNo   请求页码，越界时自动修正到有效范围
      */
-    public EquipmentPage query(String role, String keyword, String category, String status, int pageNo)
+    public Page<Equipment> query(String role, String keyword, String category, String status, int pageNo)
             throws SQLException {
         keyword = trimToNull(keyword);
         category = trimToNull(category);
@@ -52,31 +57,43 @@ public class EquipmentService {
         }
 
         int total = equipmentDAO.count(keyword, category, status, excludeOffline);
-        int totalPages = total == 0 ? 1 : (total + PAGE_SIZE - 1) / PAGE_SIZE;
+        int totalPages = Page.pageCount(total, PAGE_SIZE);
         int page = Math.min(Math.max(pageNo, 1), totalPages);
         int offset = (page - 1) * PAGE_SIZE;
 
-        List<Equipment> list = equipmentDAO.findPage(keyword, category, status, excludeOffline, offset, PAGE_SIZE);
-        return new EquipmentPage(list, page, totalPages, total, PAGE_SIZE);
+        List<Equipment> list =
+                equipmentDAO.findPage(keyword, category, status, excludeOffline, offset, PAGE_SIZE);
+        return new Page<>(list, total, page, PAGE_SIZE);
     }
 
     /**
-     * 按主键查询设备（管理员编辑表单回显使用）
+     * 按主键查询设备（编辑表单回显、借用申请页展示使用）
      */
     public Equipment findById(int id) throws SQLException {
         return equipmentDAO.findById(id);
     }
 
     /**
+     * 状态正常且有库存的设备（借用申请下拉列表）
+     */
+    public List<Equipment> findNormalWithStock() throws SQLException {
+        return equipmentDAO.findNormalWithStock();
+    }
+
+    /**
+     * 状态正常的设备（故障报修下拉列表）
+     */
+    public List<Equipment> findNormal() throws SQLException {
+        return equipmentDAO.findNormal();
+    }
+
+    /**
      * 新增设备：校验名称/分类/位置/数量，新增后可用库存等于总数量
      */
     public void add(String name, String category, String location, int totalQty) throws SQLException {
-        name = requireText(name, "设备名称", 60);
-        category = requireCategory(category);
-        location = requireText(location, "存放位置", 60);
-        if (totalQty < 1) {
-            throw new IllegalStateException("设备总数量必须大于 0");
-        }
+        name = trimToNull(name);
+        location = trimToNull(location);
+        validate(name, category, location, totalQty);
 
         Equipment equipment = new Equipment();
         equipment.setName(name);
@@ -90,17 +107,15 @@ public class EquipmentService {
     /**
      * 编辑设备：修改后的总数量不能小于当前已借出数量，并同步重算可用库存
      */
-    public void update(int id, String name, String category, String location, int totalQty) throws SQLException {
+    public void update(int id, String name, String category, String location, int totalQty)
+            throws SQLException {
         Equipment old = equipmentDAO.findById(id);
         if (old == null) {
             throw new IllegalStateException("设备不存在或已被删除");
         }
-        name = requireText(name, "设备名称", 60);
-        category = requireCategory(category);
-        location = requireText(location, "存放位置", 60);
-        if (totalQty < 1) {
-            throw new IllegalStateException("设备总数量必须大于 0");
-        }
+        name = trimToNull(name);
+        location = trimToNull(location);
+        validate(name, category, location, totalQty);
 
         int borrowed = old.getBorrowedQty();
         if (totalQty < borrowed) {
@@ -130,7 +145,7 @@ public class EquipmentService {
             throw new IllegalStateException("维修中的设备请先在报修模块标记已修复，不能直接上下架");
         }
         String target = "NORMAL".equals(old.getStatus()) ? "OFFLINE" : "NORMAL";
-        equipmentDAO.updateStatus(id, target);
+        equipmentDAO.updateStatus(id, old.getStatus(), target);
     }
 
     /**
@@ -140,21 +155,25 @@ public class EquipmentService {
         if (equipmentDAO.findById(id) == null) {
             throw new IllegalStateException("设备不存在或已被删除");
         }
-        if (equipmentDAO.hasAnyBorrowRecords(id) || equipmentDAO.hasAnyRepairRecords(id)) {
+        if (borrowDAO.hasAnyBorrowRecords(id) || repairDAO.hasAnyRepairRecords(id)) {
             throw new IllegalStateException("该设备存在历史借用或报修记录，为保留追溯数据不支持删除，请改为下架处理");
         }
         equipmentDAO.deleteById(id);
     }
 
     /**
-     * 校验设备分类必须为系统约定的四类之一
+     * 校验设备名称、分类、存放位置与总数量
      */
-    private String requireCategory(String category) {
-        String value = trimToNull(category);
-        if (value == null || !CATEGORIES.contains(value)) {
+    private void validate(String name, String category, String location, int totalQty) {
+        name = requireText(name, "设备名称", 60);
+        category = trimToNull(category);
+        if (category == null || !CATEGORIES.contains(category)) {
             throw new IllegalStateException("请选择正确的设备分类");
         }
-        return value;
+        requireText(location, "存放位置", 60);
+        if (totalQty < 1) {
+            throw new IllegalStateException("设备总数量必须大于 0");
+        }
     }
 
     /**
@@ -177,45 +196,5 @@ public class EquipmentService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    /**
-     * 分页查询结果封装：列表 + 当前页 + 总页数 + 总条数 + 每页条数
-     */
-    public static class EquipmentPage {
-
-        private final List<Equipment> list;
-        private final int page;
-        private final int totalPages;
-        private final int total;
-        private final int pageSize;
-
-        public EquipmentPage(List<Equipment> list, int page, int totalPages, int total, int pageSize) {
-            this.list = list;
-            this.page = page;
-            this.totalPages = totalPages;
-            this.total = total;
-            this.pageSize = pageSize;
-        }
-
-        public List<Equipment> getList() {
-            return list;
-        }
-
-        public int getPage() {
-            return page;
-        }
-
-        public int getTotalPages() {
-            return totalPages;
-        }
-
-        public int getTotal() {
-            return total;
-        }
-
-        public int getPageSize() {
-            return pageSize;
-        }
     }
 }

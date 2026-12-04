@@ -13,17 +13,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 设备借用记录 DAO（成员 B 负责）
+ * 设备借用记录 DAO
  * <p>
  * 职责：
  * 1. 封装 borrow_records 表的增删改查、分页列表与管理员看板统计；
- * 2. 提供 hasAnyBorrowRecords 跨表契约方法，供成员 A 安全删除设备前校验；
- * 3. 在成员 A 的 EquipmentDAO 尚未合并前，暂代提供设备库存分流更新与摘要查询。
+ * 2. 提供 hasAnyBorrowRecords 方法，供设备模块安全删除前校验历史借用记录。
  */
 public class BorrowDAO {
 
     /**
-     * 【5.3 跨表契约】检查指定设备是否存在任意历史借用记录（供成员 A 安全删除前调用）
+     * 检查指定设备是否存在任意历史借用记录（供设备模块安全删除前调用）
      *
      * @param equipmentId 设备 ID
      * @return true 表示存在历史借用记录，禁止物理删除
@@ -289,103 +288,6 @@ public class BorrowDAO {
             return stats;
         } finally {
             DBUtil.close(null, conn);
-        }
-    }
-
-    // ==================== 以下跨表设备方法仅用于 dev-b 独立自测 ====================
-    // [联调替换] 合并成员 A 的 EquipmentDAO 后，可统一切换为调用 EquipmentDAO 对应方法
-
-    /**
-     * [联调替换] 依据 5.3 节跨表契约更新设备可用库存
-     *
-     * @param conn        事务连接
-     * @param equipmentId 设备 ID
-     * @param delta       库存变动值（审批借出传负数，确认归还传正数）
-     * @return 受影响行数
-     */
-    public int updateEquipmentAvailableQty(Connection conn, int equipmentId, int delta) throws SQLException {
-        if (delta == 0) {
-            return 0;
-        }
-        String sql;
-        if (delta < 0) {
-            // 扣库存分流：校验设备处于 NORMAL 且扣减后可用库存不为负
-            sql = "UPDATE equipments SET available_qty = available_qty + ? "
-                    + "WHERE id = ? AND status = 'NORMAL' AND available_qty + ? >= 0";
-        } else {
-            // 归还复库存分流：不限制设备状态（允许已报修/下架设备归还），仅校验不超过总数量
-            sql = "UPDATE equipments SET available_qty = available_qty + ? "
-                    + "WHERE id = ? AND available_qty + ? <= total_qty";
-        }
-        PreparedStatement ps = null;
-        try {
-            ps = conn.prepareStatement(sql);
-            ps.setInt(1, delta);
-            ps.setInt(2, equipmentId);
-            ps.setInt(3, delta);
-            return ps.executeUpdate();
-        } finally {
-            DBUtil.close(ps, null);
-        }
-    }
-
-    /**
-     * [联调替换] 查询单个设备摘要信息（用于借用申请页展示与后端状态/库存校验）
-     */
-    public Map<String, Object> findEquipmentSummary(int equipmentId) throws SQLException {
-        String sql = "SELECT id, name, category, location, total_qty, available_qty, status "
-                + "FROM equipments WHERE id = ?";
-        Connection conn = null;
-        PreparedStatement ps = null;
-        ResultSet rs = null;
-        try {
-            conn = DBUtil.getConnection();
-            ps = conn.prepareStatement(sql);
-            ps.setInt(1, equipmentId);
-            rs = ps.executeQuery();
-            if (!rs.next()) {
-                return null;
-            }
-            Map<String, Object> eq = new HashMap<>();
-            eq.put("id", rs.getInt("id"));
-            eq.put("name", rs.getString("name"));
-            eq.put("category", rs.getString("category"));
-            eq.put("location", rs.getString("location"));
-            eq.put("totalQty", rs.getInt("total_qty"));
-            eq.put("availableQty", rs.getInt("available_qty"));
-            eq.put("status", rs.getString("status"));
-            return eq;
-        } finally {
-            DBUtil.close(rs, ps, conn);
-        }
-    }
-
-    /**
-     * [联调替换] 查询所有状态为 NORMAL 且可用库存大于 0 的设备列表（供申请页下拉选择）
-     */
-    public List<Map<String, Object>> findAvailableNormalEquipments() throws SQLException {
-        String sql = "SELECT id, name, category, location, available_qty "
-                + "FROM equipments WHERE status = 'NORMAL' AND available_qty > 0 ORDER BY id ASC";
-        List<Map<String, Object>> list = new ArrayList<>();
-        Connection conn = null;
-        PreparedStatement ps = null;
-        ResultSet rs = null;
-        try {
-            conn = DBUtil.getConnection();
-            ps = conn.prepareStatement(sql);
-            rs = ps.executeQuery();
-            while (rs.next()) {
-                Map<String, Object> eq = new HashMap<>();
-                eq.put("id", rs.getInt("id"));
-                eq.put("name", rs.getString("name"));
-                eq.put("category", rs.getString("category"));
-                eq.put("location", rs.getString("location"));
-                eq.put("availableQty", rs.getInt("available_qty"));
-                list.add(eq);
-            }
-            return list;
-        } finally {
-            DBUtil.close(rs, ps, conn);
         }
     }
 
