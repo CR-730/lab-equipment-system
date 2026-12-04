@@ -37,8 +37,8 @@
    - 在 MySQL 8.0 中执行 `sql/init.sql`，自动创建 `lab_equipment_db` 库、4 张表以及初始测试数据。
    - 内置测试账号：
      - 管理员：`admin` / `123456`
-     - 学生 1：`20230001` / `123456`
-     - 学生 2：`20230002` / `123456`
+     - 学生：`20230001` ~ `20230009`（密码均为 `123456`，共 9 个学生账号）
+   - 演示数据规模：40 台设备（设备大厅 5 页）、28 条借用记录（4 页）、6 条报修记录。
 3. **配置本地数据库连接**
    - 复制 `src/main/resources/db.properties.example` 为 `src/main/resources/db.properties`。
    - 修改其中的 `db.username` 和 `db.password` 为你本机 MySQL 的账号密码（`db.properties` 已加入 `.gitignore`，不会被提交到 GitHub）。
@@ -61,7 +61,8 @@
   1. `int updateAvailableQty(Connection conn, int equipmentId, int delta) throws SQLException;`
      - `delta < 0`（审批扣库存）：校验 `status = 'NORMAL' AND available_qty + ? >= 0`
      - `delta > 0`（归还复库存）：**不校验状态**（防止借出后设备报修/下架导致无法归还），仅校验 `available_qty + ? <= total_qty`
-  2. `int updateStatus(Connection conn, int equipmentId, String status) throws SQLException;`
+  2. `int updateStatus(Connection conn, int equipmentId, String from, String to) throws SQLException;`
+     - 条件更新：`UPDATE equipments SET status = ? WHERE id = ? AND status = ?`，仅当设备当前状态为 `from` 时才改为 `to`，返回受影响行数（0 表示状态已变化，调用方应回滚）
 - **成员 B 提供（供 A 安全删除设备前校验，防 MySQL 外键报错）**：
   3. `BorrowDAO.hasAnyBorrowRecords(int equipmentId)`（检查是否存在任意历史借用记录）
   4. `RepairDAO.hasAnyRepairRecords(int equipmentId)`（检查是否存在任意历史报修记录）
@@ -69,7 +70,14 @@
 
 > **Filter 注册提醒（成员 A 必看）**：`EncodingFilter` 已在 `WEB-INF/web.xml` 中注册并排在第一位，后续开发 `AuthFilter` 时**请勿使用 `@WebFilter`**，直接在 `web.xml` 预留位置取消注释注册，确保编码过滤器永远先于权限过滤器执行，避免中文乱码。
 
-### 并行开发解耦指南（A / B 互不等待，各自独立自测）
+### 已完成的集成（dev-a 合并 dev-b）
+
+- 两人的模块已合并，`MockLoginServlet` 模拟登录入口已删除，所有页面均需通过 `login.jsp` 登录。
+- **权限隔离统一在 `AuthFilter` 中实现**：管理员功能（设备增删改、审批、修复）与学生功能（申请借用、取消、报修）按 `action` 白名单拦截，菜单也按角色分别显示。
+- **记住登录**：登录页勾选后写入 HttpOnly Cookie（7 天有效），数据库只保存令牌的 SHA-256 摘要而非密码；退出登录或修改密码即作废令牌。
+- 公共代码：`BaseServlet`（统一取参 / 提示 / Cookie）、`Page<T>`（通用分页 bean）、`/common/pagination.jsp`（通用分页条）、`/common/header.jsp` + `footer.jsp`（统一母版与一次性提示）。
+
+### 并行开发解耦指南（历史记录，合并前适用）
 - **成员 A（`dev-a`）不等 B 也能完整跑通**：
   - 仅在“删除设备”时依赖 B 的 `hasAnyBorrowRecords` / `hasAnyRepairRecords`。开发阶段可先在删除方法里留一行 `// TODO: 联调时接入 B 的历史记录校验`（临时放行或直接用简单 SQL 测试），其余登录、权限拦截、设备分页 CRUD 可 100% 独立完成自测。
 - **成员 B（`dev-b`）不等 A 也能完整跑通**：
