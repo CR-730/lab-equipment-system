@@ -26,16 +26,11 @@
     <div class="auth-bg" aria-hidden="true"></div>
     <div class="auth-scrim" aria-hidden="true"></div>
 
-    <!-- 左下：中英文项目文案 -->
+    <!-- 左上：中英文项目标题 -->
     <div class="auth-copy">
         <span class="auth-tag"><i class="bi bi-cpu"></i>Smart Lab</span>
         <h1 class="auth-title">实验室设备<br>借用与报修管理系统</h1>
         <p class="auth-en">Laboratory Equipment<br>Borrow &amp; Repair System</p>
-        <ul class="auth-points">
-            <li><i class="bi bi-search"></i>设备台账一站式检索</li>
-            <li><i class="bi bi-arrow-repeat"></i>在线借用、审批归还闭环</li>
-            <li><i class="bi bi-shield-check"></i>故障报修自动锁定联动</li>
-        </ul>
     </div>
 
     <!-- 右侧空白处：磨砂登录框 -->
