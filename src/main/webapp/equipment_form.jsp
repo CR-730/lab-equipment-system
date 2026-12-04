@@ -6,15 +6,19 @@
 
 <div class="row justify-content-center">
     <div class="col-lg-7">
-        <div class="card p-4">
-            <h4 class="fw-bold mb-1">${mode == 'edit' ? '编辑设备' : '新增设备'}</h4>
-            <p class="text-muted small mb-4">
-                <c:choose>
-                    <c:when test="${mode == 'edit'}">修改设备基础信息，可用库存将按“总数量 - 已借出数量”自动重算</c:when>
-                    <c:otherwise>新增设备的可用库存默认等于总数量，状态默认为“正常”</c:otherwise>
-                </c:choose>
-            </p>
+        <div class="page-header">
+            <div>
+                <h4>${mode == 'edit' ? '编辑设备' : '新增设备'}</h4>
+                <p class="page-sub">
+                    <c:choose>
+                        <c:when test="${mode == 'edit'}">可用库存按“总数量 - 已借出数量”自动重算</c:when>
+                        <c:otherwise>新增设备的可用库存等于总数量，状态默认为“正常”</c:otherwise>
+                    </c:choose>
+                </p>
+            </div>
+        </div>
 
+        <div class="card p-4">
             <form method="post" action="${pageContext.request.contextPath}/equipment?action=save">
                 <c:if test="${mode == 'edit'}">
                     <input type="hidden" name="id" value="${equipment.id}">
@@ -42,9 +46,7 @@
                         <input type="number" class="form-control" id="totalQty" name="totalQty"
                                required min="1" max="9999" value="${equipment.totalQty}">
                         <c:if test="${mode == 'edit'}">
-                            <div class="form-text">
-                                当前已借出 ${equipment.borrowedQty} 台，总数量不能小于该值
-                            </div>
+                            <div class="form-text">当前已借出 ${equipment.borrowedQty} 台，总数量不能小于该值</div>
                         </c:if>
                     </div>
                 </div>
@@ -65,7 +67,4 @@
     </div>
 </div>
 
-</div><!-- 闭合 header.jsp 中打开的 .container -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-</html>
+<%@ include file="/common/footer.jsp" %>

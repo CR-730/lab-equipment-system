@@ -1,49 +1,45 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
-<c:set var="pageTitle" value="首页 - 高校实验室设备管理系统" scope="request"/>
+<c:set var="pageTitle" value="首页 - 高校实验室设备借用与报修管理系统" scope="request"/>
 <%@ include file="/common/header.jsp" %>
 
 <div class="card p-4 p-md-5">
-    <div class="row align-items-center">
+    <div class="row align-items-center g-4">
         <div class="col-lg-8">
             <h2 class="fw-bold mb-3">高校实验室设备借用与报修管理系统</h2>
             <p class="text-muted mb-4">
-                面向实验室仪器设备全生命周期管理，提供设备台账检索、学生在线借用申请、管理员审批与归还入库、
-                以及设备故障报修联动锁定功能，保障实验室资产账实相符、安全高效流转。
+                面向实验室仪器设备的借用与报修全流程管理：学生在线申请借用、管理员审批与归还入库、
+                设备故障报修自动锁定、修复后恢复可借，保障实验室资产账实相符、安全高效流转。
             </p>
-
             <div class="d-flex flex-wrap gap-2">
                 <c:choose>
-                    <c:when test="${not empty sessionScope.loginUser}">
-                        <a href="${pageContext.request.contextPath}/equipment?action=list" class="btn btn-primary px-4">
+                    <c:when test="${sessionScope.loginUser.role == 'STUDENT'}">
+                        <a class="btn btn-primary px-4" href="${pageContext.request.contextPath}/equipment?action=list">
                             进入设备大厅
                         </a>
-                        <c:if test="${sessionScope.loginUser.role == 'STUDENT'}">
-                            <a href="${pageContext.request.contextPath}/borrow?action=myList" class="btn btn-outline-primary px-4">
-                                查看我的借用
-                            </a>
-                        </c:if>
-                        <c:if test="${sessionScope.loginUser.role == 'ADMIN'}">
-                            <a href="${pageContext.request.contextPath}/borrow?action=adminList" class="btn btn-outline-primary px-4">
-                                进入审批看板
-                            </a>
-                        </c:if>
+                        <a class="btn btn-outline-primary px-4" href="${pageContext.request.contextPath}/borrow?action=myList">
+                            查看我的借用
+                        </a>
+                    </c:when>
+                    <c:when test="${sessionScope.loginUser.role == 'ADMIN'}">
+                        <a class="btn btn-primary px-4" href="${pageContext.request.contextPath}/borrow?action=adminList">
+                            进入审批看板
+                        </a>
+                        <a class="btn btn-outline-primary px-4" href="${pageContext.request.contextPath}/equipment?action=list">
+                            设备台账管理
+                        </a>
                     </c:when>
                     <c:otherwise>
-                        <a href="${pageContext.request.contextPath}/login.jsp" class="btn btn-primary px-4">
-                            立即登录
-                        </a>
-                        <a href="${pageContext.request.contextPath}/register.jsp" class="btn btn-outline-secondary px-4">
-                            学生注册
-                        </a>
+                        <a class="btn btn-primary px-4" href="${pageContext.request.contextPath}/login.jsp">立即登录</a>
+                        <a class="btn btn-outline-secondary px-4" href="${pageContext.request.contextPath}/register.jsp">学生注册</a>
                     </c:otherwise>
                 </c:choose>
             </div>
         </div>
 
-        <div class="col-lg-4 mt-4 mt-lg-0">
-            <div class="bg-light rounded-3 p-3">
-                <h6 class="fw-semibold mb-2">核心业务闭环</h6>
+        <div class="col-lg-4">
+            <div class="p-3 rounded-3" style="background: var(--brand-soft);">
+                <h6 class="fw-bold mb-3">核心业务闭环</h6>
                 <ol class="small text-muted mb-0 ps-3">
                     <li class="mb-1">管理员维护设备台账与库存</li>
                     <li class="mb-1">学生检索设备并在线提交借用</li>
@@ -55,7 +51,4 @@
     </div>
 </div>
 
-</div><!-- 闭合 header.jsp 中打开的 .container -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-</html>
+<%@ include file="/common/footer.jsp" %>
