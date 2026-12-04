@@ -31,9 +31,9 @@
         <url-pattern>/*</url-pattern>
     </filter-mapping>
 
-    <!-- 默认欢迎页 -->
+    <!-- 系统入口：访问根路径时转发到 /home，按登录状态跳转设备大厅或登录页 -->
     <welcome-file-list>
-        <welcome-file>index.jsp</welcome-file>
+        <welcome-file>home</welcome-file>
     </welcome-file-list>
 
     <!-- Session 超时时间（单位：分钟） -->

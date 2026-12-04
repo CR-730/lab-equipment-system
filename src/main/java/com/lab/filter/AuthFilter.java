@@ -36,14 +36,14 @@ public class AuthFilter implements Filter {
     /** “记住登录”Cookie 的名称（UserServlet 写入，本类读取） */
     public static final String REMEMBER_COOKIE = "rememberToken";
 
-    /** 无需登录即可访问的页面 */
+    /** 无需登录即可访问的页面（/home 为系统入口，自行按登录状态跳转） */
     private static final Set<String> PUBLIC_PAGES = new HashSet<>(Arrays.asList(
-            "", "/", "/index.jsp", "/login.jsp", "/register.jsp", "/favicon.ico"
+            "", "/", "/home", "/login.jsp", "/register.jsp", "/favicon.ico"
     ));
 
     /** 允许浏览器直接访问的 JSP（其余业务 JSP 只能由 Servlet 转发进入） */
     private static final Set<String> DIRECT_JSP_PAGES = new HashSet<>(Arrays.asList(
-            "/index.jsp", "/login.jsp", "/register.jsp", "/profile.jsp"
+            "/login.jsp", "/register.jsp", "/profile.jsp"
     ));
 
     /** 无需登录即可访问的 /user 接口 action */

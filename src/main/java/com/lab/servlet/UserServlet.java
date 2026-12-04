@@ -18,7 +18,7 @@ import java.sql.SQLException;
  * 统一入口 /user，按 action 参数分发：login / register / logout / changePwd。
  * 本类只做三件事：取参数 -> 调 Service -> 转发或重定向，不写任何 SQL。
  */
-@WebServlet("/user")
+@WebServlet({"/user", "/home"})
 public class UserServlet extends BaseServlet {
 
     private final UserService userService = new UserService();
@@ -36,7 +36,9 @@ public class UserServlet extends BaseServlet {
     private void handle(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String action = req.getParameter("action");
         if (action == null) {
-            action = "";
+            // 未指定 action 即为访问系统入口 /home
+            home(req, resp);
+            return;
         }
         switch (action) {
             case "login":
@@ -54,6 +56,14 @@ public class UserServlet extends BaseServlet {
             default:
                 resp.sendRedirect(url(req, "/login.jsp"));
         }
+    }
+
+    /**
+     * 系统入口（/home，web.xml 的欢迎页）：已登录进入设备大厅，未登录进入登录页
+     */
+    private void home(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String target = getLoginUser(req) == null ? "/login.jsp" : "/equipment?action=list";
+        resp.sendRedirect(url(req, target));
     }
 
     /**

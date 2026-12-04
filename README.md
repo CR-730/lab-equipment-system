@@ -45,7 +45,7 @@
 4. **IDEA 配置 Tomcat 9 运行**
    - 在 IDEA 右上角 `Add Configuration` → `Tomcat Server (Local)` → 选择本地 **Tomcat 9**。
    - 在 `Deployment` 中添加 `lab-equipment-system:war exploded`，Application context 建议设为 `/lab`（或 `/`）。
-   - 启动后访问 `http://localhost:8080/lab/`（或 `http://localhost:8080/`）即可看到公共底座欢迎页。
+   - 启动后访问 `http://localhost:8080/lab/`（或 `http://localhost:8080/`）即可自动跳转到登录页（已登录则直接进入设备大厅）。
 
 ---
 

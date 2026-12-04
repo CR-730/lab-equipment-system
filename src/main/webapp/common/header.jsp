@@ -27,7 +27,7 @@
 
 <nav class="navbar navbar-expand-lg navbar-light sticky-top">
     <div class="container">
-        <a class="navbar-brand" href="${pageContext.request.contextPath}/index.jsp">
+        <a class="navbar-brand" href="${pageContext.request.contextPath}/equipment?action=list">
             <span class="brand-mark"><i class="bi bi-cpu"></i></span>
             高校实验室设备管理系统
         </a>
