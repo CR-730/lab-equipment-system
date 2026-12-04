@@ -1,8 +1,8 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <%--
-  登录 / 注册页公共头部（不带导航栏）：全屏左右分栏，
-  左侧为线条插画 + 项目文案，右侧表单由 login.jsp / register.jsp 自己填写，
+  登录 / 注册页公共头部（不带导航栏）：整屏素描背景 + 右侧磨砂登录框，
+  表单内容由 login.jsp / register.jsp 自己填写，
   末尾用 /common/footer_auth.jsp 闭合。使用前同样需先设置 pageTitle。
 --%>
 <!DOCTYPE html>
@@ -22,21 +22,23 @@
 <body class="auth-body">
 
 <div class="auth-screen">
-    <!-- 左侧：线条插画（替换 static/img/login-sketch.jpg）+ 中英文项目文案 -->
-    <div class="auth-visual">
-        <div class="auth-copy">
-            <span class="auth-tag"><i class="bi bi-cpu"></i>Smart Lab</span>
-            <h1 class="auth-title">实验室设备<br>借用与报修管理系统</h1>
-            <p class="auth-en">Laboratory Equipment<br>Borrow &amp; Repair System</p>
-            <ul class="auth-points">
-                <li><i class="bi bi-search"></i>设备台账一站式检索</li>
-                <li><i class="bi bi-arrow-repeat"></i>在线借用、审批归还闭环</li>
-                <li><i class="bi bi-shield-check"></i>故障报修自动锁定联动</li>
-            </ul>
-        </div>
+    <!-- 整屏素描背景（替换 static/img/login-sketch.jpg）+ 纸色遮罩 -->
+    <div class="auth-bg" aria-hidden="true"></div>
+    <div class="auth-scrim" aria-hidden="true"></div>
+
+    <!-- 左下：中英文项目文案 -->
+    <div class="auth-copy">
+        <span class="auth-tag"><i class="bi bi-cpu"></i>Smart Lab</span>
+        <h1 class="auth-title">实验室设备<br>借用与报修管理系统</h1>
+        <p class="auth-en">Laboratory Equipment<br>Borrow &amp; Repair System</p>
+        <ul class="auth-points">
+            <li><i class="bi bi-search"></i>设备台账一站式检索</li>
+            <li><i class="bi bi-arrow-repeat"></i>在线借用、审批归还闭环</li>
+            <li><i class="bi bi-shield-check"></i>故障报修自动锁定联动</li>
+        </ul>
     </div>
 
-    <!-- 右侧：表单区 -->
+    <!-- 右侧空白处：磨砂登录框 -->
     <div class="auth-panel">
         <div class="auth-form">
 

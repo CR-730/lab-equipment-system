@@ -310,32 +310,43 @@ body {
 .alert-danger { background: var(--red-soft); border-color: #f3c6cb; color: #a3323c; }
 .alert-success { background: var(--green-soft); border-color: #bfe6cd; color: #14683c; }
 
-/* ---------- 登录 / 注册页：全屏左右分栏 ---------- */
-body.auth-body { margin: 0; background: #fff; }
+/* ---------- 登录 / 注册页：整屏素描背景 + 右侧磨砂登录框 ---------- */
+body.auth-body { margin: 0; background: #f2f0ec; }
 
 .auth-screen {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 480px;
-    min-height: 100vh;
-}
-
-/* 左侧插画区：替换 static/img/login-sketch.jpg 即可（16:9 横图，cover 裁切） */
-.auth-visual {
     position: relative;
     display: flex;
-    align-items: flex-end;
-    background: #fbfcfb url("../img/login-sketch.jpg") center / cover no-repeat;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 100vh;
+    padding: 48px clamp(24px, 6vw, 110px);
+    overflow: hidden;
 }
 
-/* 底部渐隐为纸色，保证文案在任何裁切下都清晰 */
-.auth-visual::before {
-    content: "";
+/* 背景图层：替换 static/img/login-sketch.jpg 即可（16:9 横图，cover 裁切）；
+   opacity 即背景透明度，调这一个值可改变素描浓淡 */
+.auth-bg {
     position: absolute;
     inset: 0;
-    background: linear-gradient(0deg, #fbfcfb 0%, rgba(251, 252, 251, .9) 14%, rgba(251, 252, 251, 0) 44%);
+    background: url("../img/login-sketch.jpg") center / cover no-repeat;
+    opacity: .8;
 }
 
-.auth-copy { position: relative; padding: 0 64px 56px; max-width: 680px; }
+/* 纸色遮罩：右侧渐浓托住登录框，底部渐隐托住项目文案 */
+.auth-scrim {
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(90deg, rgba(242, 240, 236, 0) 42%, rgba(242, 240, 236, .5) 70%, rgba(242, 240, 236, .78) 100%),
+        linear-gradient(0deg, #f2f0ec 0%, rgba(242, 240, 236, .88) 12%, rgba(242, 240, 236, 0) 42%);
+}
+
+.auth-copy {
+    position: absolute;
+    left: clamp(24px, 4vw, 64px);
+    bottom: 44px;
+    max-width: 660px;
+}
 
 .auth-tag {
     display: inline-flex;
@@ -383,17 +394,20 @@ body.auth-body { margin: 0; background: #fff; }
 .auth-points li { display: flex; align-items: center; gap: 8px; color: #3c465e; font-size: 13.5px; }
 .auth-points i { color: var(--brand); }
 
-/* 右侧表单区 */
+/* 右侧登录框：磨砂玻璃卡片，浮在背景空白处 */
 .auth-panel {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 48px 44px;
-    background: #fff;
-    border-left: 1px solid var(--line);
+    position: relative;
+    width: min(430px, 100%);
+    padding: 40px 38px;
+    border: 1px solid rgba(22, 32, 58, .08);
+    border-radius: 22px;
+    background: rgba(255, 255, 255, .82);
+    backdrop-filter: blur(16px) saturate(1.15);
+    -webkit-backdrop-filter: blur(16px) saturate(1.15);
+    box-shadow: 0 24px 70px rgba(22, 32, 58, .14), 0 2px 8px rgba(22, 32, 58, .06);
 }
 
-.auth-form { width: 100%; max-width: 340px; animation: auth-in .5s ease both; }
+.auth-form { width: 100%; animation: auth-in .5s ease both; }
 
 @keyframes auth-in {
     from { opacity: 0; transform: translateY(12px); }
@@ -404,7 +418,8 @@ body.auth-body { margin: 0; background: #fff; }
 
 .auth-panel h2 { margin: 0 0 6px; font-size: 26px; font-weight: 700; }
 .auth-panel .auth-lead { margin: 0 0 26px; color: var(--muted); font-size: 14px; }
-.auth-panel .form-control { padding: .72rem .9rem; }
+.auth-panel .form-control { padding: .72rem .9rem; background: rgba(255, 255, 255, .9); }
+.auth-panel .input-group-text { background: rgba(255, 255, 255, .9); }
 
 .auth-submit { padding: .78rem 1rem; font-weight: 600; letter-spacing: .25em; }
 
@@ -415,10 +430,15 @@ body.auth-body { margin: 0; background: #fff; }
 .auth-demo { margin: 12px 0 0; text-align: center; color: var(--muted); font-size: 12.5px; }
 .auth-demo code { color: var(--brand-dark); background: var(--brand-soft); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
 
-/* 窄屏：隐藏插画，表单占满整行并显示品牌头 */
-@media (max-width: 991.98px) {
-    .auth-screen { grid-template-columns: 1fr; }
-    .auth-visual { display: none; }
+/* 中屏：文案与卡片可能相撞，隐藏左下文案、卡片内显示品牌头 */
+@media (max-width: 1199.98px) {
+    .auth-copy { display: none; }
     .auth-brand { display: flex; }
-    .auth-panel { border-left: 0; padding: 40px 24px; }
+}
+
+/* 窄屏：卡片居中，背景进一步减淡保证表单对比度 */
+@media (max-width: 991.98px) {
+    .auth-screen { justify-content: center; padding: 32px 20px; }
+    .auth-bg { opacity: .45; }
+    .auth-panel { padding: 32px 24px; background: rgba(255, 255, 255, .9); }
 }
