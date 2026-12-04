@@ -24,7 +24,7 @@
 
 1. **拉取仓库并切到自己的开发分支**
    ```bash
-   git clone https://github.com/2061881479a-source/lab-equipment-system.git
+   git clone https://github.com/CR-730/lab-equipment-system.git
    cd lab-equipment-system
 
    # 成员 A 执行：
