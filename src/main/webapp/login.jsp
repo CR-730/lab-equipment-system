@@ -31,7 +31,7 @@
         <label class="form-check-label" for="rememberMe">7 天内记住登录，下次访问免输密码</label>
     </div>
 
-    <button type="submit" class="btn btn-primary btn-lg w-100 auth-submit">登 录</button>
+    <button type="submit" class="btn btn-primary btn-lg w-100 auth-submit">登录</button>
 </form>
 
 <div class="auth-switch">

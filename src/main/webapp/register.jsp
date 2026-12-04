@@ -32,7 +32,7 @@
                required maxlength="64" placeholder="请再次输入密码">
     </div>
 
-    <button type="submit" class="btn btn-primary btn-lg w-100 auth-submit">注 册</button>
+    <button type="submit" class="btn btn-primary btn-lg w-100 auth-submit">注册</button>
 </form>
 
 <div class="auth-switch">
