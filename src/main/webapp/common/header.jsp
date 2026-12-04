@@ -2,7 +2,8 @@
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <%--
   公共页面头部与导航栏母版（公共底座）
-  使用方式：在各业务 JSP 页面 <body> 开头通过 <%@ include file="/common/header.jsp" %> 引入。
+  使用方式：在各业务 JSP 页面顶部（无需重复手写 <html>/<head>/<body>）通过 <%@ include file="/common/header.jsp" %> 引入，
+           并在业务页面末尾闭合 </div>、</body>、</html> 及引入 Bootstrap JS。
   约定：登录用户信息统一存放在 Session 键 loginUser 中，包含 realName、role 字段。
 --%>
 <!DOCTYPE html>

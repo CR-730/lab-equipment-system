@@ -1,6 +1,6 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
-<% request.setAttribute("pageTitle", "首页 - 高校实验室设备管理系统"); %>
+<c:set var="pageTitle" value="首页 - 高校实验室设备管理系统" scope="request"/>
 <%@ include file="/common/header.jsp" %>
 
 <div class="card p-4 p-md-5">

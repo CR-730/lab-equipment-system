@@ -41,7 +41,7 @@
      - 学生 2：`20230002` / `123456`
 3. **配置本地数据库连接**
    - 复制 `src/main/resources/db.properties.example` 为 `src/main/resources/db.properties`。
-   - 修改其中的 `username` 和 `password` 为你本机 MySQL 的账号密码（`db.properties` 已加入 `.gitignore`，不会被提交到 GitHub）。
+   - 修改其中的 `db.username` 和 `db.password` 为你本机 MySQL 的账号密码（`db.properties` 已加入 `.gitignore`，不会被提交到 GitHub）。
 4. **IDEA 配置 Tomcat 9 运行**
    - 在 IDEA 右上角 `Add Configuration` → `Tomcat Server (Local)` → 选择本地 **Tomcat 9**。
    - 在 `Deployment` 中添加 `lab-equipment-system:war exploded`，Application context 建议设为 `/lab`（或 `/`）。

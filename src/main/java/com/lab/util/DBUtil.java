@@ -33,16 +33,27 @@ public class DBUtil {
             }
             props.load(is);
 
-            DRIVER = props.getProperty("db.driver");
-            URL = props.getProperty("db.url");
-            USERNAME = props.getProperty("db.username");
-            PASSWORD = props.getProperty("db.password");
+            DRIVER = getRequiredProperty(props, "db.driver");
+            URL = getRequiredProperty(props, "db.url");
+            USERNAME = getRequiredProperty(props, "db.username");
+            PASSWORD = getRequiredProperty(props, "db.password");
 
             // 加载 MySQL JDBC 驱动类
             Class.forName(DRIVER);
         } catch (IOException | ClassNotFoundException e) {
             throw new RuntimeException("初始化数据库连接配置失败：" + e.getMessage(), e);
         }
+    }
+
+    /**
+     * 读取必填配置项并去除首尾空格，防止手改 db.properties 时误留空格导致连接失败
+     */
+    private static String getRequiredProperty(Properties props, String key) {
+        String value = props.getProperty(key);
+        if (value == null || value.trim().isEmpty()) {
+            throw new RuntimeException("db.properties 缺少必要配置项：" + key);
+        }
+        return value.trim();
     }
 
     /**

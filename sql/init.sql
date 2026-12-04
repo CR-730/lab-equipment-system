@@ -99,7 +99,7 @@ INSERT INTO `users` (`id`, `username`, `password`, `real_name`, `role`) VALUES
 INSERT INTO `equipments` (`id`, `name`, `category`, `location`, `total_qty`, `available_qty`, `status`) VALUES
 (1, 'STM32F407 开发板套件', '开发板',   '实验楼 302 柜 A1', 10, 8, 'NORMAL'),
 (2, '树莓派 5 (8GB) 主板',  '开发板',   '实验楼 302 柜 A2',  5, 4, 'NORMAL'),
-(3, '数字双通道示波器',     '仪器仪表', '实验楼 305 柜 B1',  4, 3, 'NORMAL'),
+(3, '数字双通道示波器',     '仪器仪表', '实验楼 305 柜 B1',  4, 4, 'NORMAL'),
 (4, '高精度数字万用表',     '仪器仪表', '实验楼 305 柜 B2', 12, 12, 'NORMAL'),
 (5, '索尼微单相机 A6400',   '影音设备', '实验楼 401 柜 C1',  2, 2, 'NORMAL'),
 (6, '高清无线投影仪',       '影音设备', '实验楼 401 柜 C2',  3, 3, 'REPAIRING'),

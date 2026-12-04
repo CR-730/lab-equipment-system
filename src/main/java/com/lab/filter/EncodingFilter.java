@@ -37,7 +37,8 @@ public class EncodingFilter implements Filter {
         // 1. 统一设置 POST 请求体字符编码为 UTF-8
         req.setCharacterEncoding(CHARSET);
 
-        // 2. 静态资源（CSS/JS/图片等）不覆盖 Content-Type，避免浏览器无法正确解析样式表
+        // 2. 静态资源（CSS/JS/图片/字体等）不覆盖 Content-Type，避免浏览器无法正确解析
+        //    （若后续有 Servlet 返回 JSON 或文件流，在该 Servlet 内显式重新设置 Content-Type 即可）
         String uri = req.getRequestURI();
         if (!isStaticResource(uri)) {
             resp.setCharacterEncoding(CHARSET);
@@ -49,15 +50,22 @@ public class EncodingFilter implements Filter {
     }
 
     /**
-     * 判断当前请求是否为静态资源路径
+     * 判断当前请求是否为静态资源路径（统一转小写匹配）
      */
     private boolean isStaticResource(String uri) {
-        return uri.contains("/static/")
-                || uri.endsWith(".css")
-                || uri.endsWith(".js")
-                || uri.endsWith(".png")
-                || uri.endsWith(".jpg")
-                || uri.endsWith(".ico");
+        String lower = uri.toLowerCase();
+        return lower.contains("/static/")
+                || lower.endsWith(".css")
+                || lower.endsWith(".js")
+                || lower.endsWith(".png")
+                || lower.endsWith(".jpg")
+                || lower.endsWith(".jpeg")
+                || lower.endsWith(".gif")
+                || lower.endsWith(".svg")
+                || lower.endsWith(".ico")
+                || lower.endsWith(".woff")
+                || lower.endsWith(".woff2")
+                || lower.endsWith(".ttf");
     }
 
     @Override
