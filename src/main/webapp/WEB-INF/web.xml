@@ -21,7 +21,7 @@
         <url-pattern>/*</url-pattern>
     </filter-mapping>
 
-    <!-- 成员 A 后续在此处取消注释并启用 AuthFilter：
+    <!-- 成员 A：登录态与角色权限拦截（必须排在 EncodingFilter 之后，保证参数编码已生效） -->
     <filter>
         <filter-name>AuthFilter</filter-name>
         <filter-class>com.lab.filter.AuthFilter</filter-class>
@@ -30,7 +30,6 @@
         <filter-name>AuthFilter</filter-name>
         <url-pattern>/*</url-pattern>
     </filter-mapping>
-    -->
 
     <!-- 默认欢迎页 -->
     <welcome-file-list>
