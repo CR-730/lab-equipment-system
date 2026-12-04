@@ -69,6 +69,13 @@
 
 > **Filter 注册提醒（成员 A 必看）**：`EncodingFilter` 已在 `WEB-INF/web.xml` 中注册并排在第一位，后续开发 `AuthFilter` 时**请勿使用 `@WebFilter`**，直接在 `web.xml` 预留位置取消注释注册，确保编码过滤器永远先于权限过滤器执行，避免中文乱码。
 
+### 并行开发解耦指南（A / B 互不等待，各自独立自测）
+- **成员 A（`dev-a`）不等 B 也能完整跑通**：
+  - 仅在“删除设备”时依赖 B 的 `hasAnyBorrowRecords` / `hasAnyRepairRecords`。开发阶段可先在删除方法里留一行 `// TODO: 联调时接入 B 的历史记录校验`（临时放行或直接用简单 SQL 测试），其余登录、权限拦截、设备分页 CRUD 可 100% 独立完成自测。
+- **成员 B（`dev-b`）不等 A 也能完整跑通**：
+  - 本地自测阶段可临时写一个模拟登录入口（联调合并前删除），往 Session 写入 `loginUser`（如学生 `id=2, role="STUDENT"` 或管理员 `id=1, role="ADMIN"`），即可在浏览器完整跑通借用、审批、归还、报修与看板流程。
+  - 涉及 `equipments` 库存/状态联动的事务方法，联调合并到 `main` 时统一调用 A 的 `EquipmentDAO.updateAvailableQty` 与 `EquipmentDAO.updateStatus` 即可。
+
 ---
 
 ## 四、Git 协作规范（简洁 3 条）
