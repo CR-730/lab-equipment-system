@@ -56,12 +56,18 @@
 | **成员 A** | `dev-a` | `users`、`equipments` | 登录/注册/改密、`AuthFilter` 权限拦截、设备大厅（搜索+真分页）、设备增删改与安全删除 |
 | **成员 B** | `dev-b` | `borrow_records`、`repair_reports` | 借用申请与取消、管理员审批与归还（JDBC 事务+逾期判定）、故障报修闭环（事务锁设备）、顶部统计看板 |
 
-### 3 个约定好的跨表 DAO 方法（零循环依赖）
+### 跨表 DAO 方法契约（零循环依赖）
 - **成员 A 在 `EquipmentDAO` 中提供（供 B 在事务中调用）**：
   1. `int updateAvailableQty(Connection conn, int equipmentId, int delta) throws SQLException;`
+     - `delta < 0`（审批扣库存）：校验 `status = 'NORMAL' AND available_qty + ? >= 0`
+     - `delta > 0`（归还复库存）：**不校验状态**（防止借出后设备报修/下架导致无法归还），仅校验 `available_qty + ? <= total_qty`
   2. `int updateStatus(Connection conn, int equipmentId, String status) throws SQLException;`
-- **成员 B 在 `BorrowDAO` 中提供（供 A 删除设备前校验）**：
-  3. `boolean hasActiveBorrows(int equipmentId) throws SQLException;`
+- **成员 B 提供（供 A 安全删除设备前校验，防 MySQL 外键报错）**：
+  3. `BorrowDAO.hasAnyBorrowRecords(int equipmentId)`（检查是否存在任意历史借用记录）
+  4. `RepairDAO.hasAnyRepairRecords(int equipmentId)`（检查是否存在任意历史报修记录）
+  - 凡存在任意历史借用/报修记录的设备禁止物理删除，提示管理员改为“下架”。
+
+> **Filter 注册提醒（成员 A 必看）**：`EncodingFilter` 已在 `WEB-INF/web.xml` 中注册并排在第一位，后续开发 `AuthFilter` 时**请勿使用 `@WebFilter`**，直接在 `web.xml` 预留位置取消注释注册，确保编码过滤器永远先于权限过滤器执行，避免中文乱码。
 
 ---
 

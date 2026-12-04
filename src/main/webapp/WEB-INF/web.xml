@@ -7,6 +7,31 @@
 
     <display-name>高校实验室设备借用与报修管理系统</display-name>
 
+    <!-- ============================================================
+         过滤器显式注册区（按声明顺序执行，避免 @WebFilter 按字母排序踩坑）
+         1. EncodingFilter 必须排在第一位，确保在读取任何参数前完成 UTF-8 编码设置
+         2. 成员 A 完成 AuthFilter 后，请在此处 EncodingFilter 下方注册（不要用 @WebFilter）
+         ============================================================ -->
+    <filter>
+        <filter-name>EncodingFilter</filter-name>
+        <filter-class>com.lab.filter.EncodingFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>EncodingFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+
+    <!-- 成员 A 后续在此处取消注释并启用 AuthFilter：
+    <filter>
+        <filter-name>AuthFilter</filter-name>
+        <filter-class>com.lab.filter.AuthFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>AuthFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+    -->
+
     <!-- 默认欢迎页 -->
     <welcome-file-list>
         <welcome-file>index.jsp</welcome-file>

@@ -6,7 +6,6 @@ import javax.servlet.FilterConfig;
 import javax.servlet.ServletException;
 import javax.servlet.ServletRequest;
 import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -17,8 +16,11 @@ import java.io.IOException;
  * 职责：
  * 拦截所有请求，统一将请求和响应的字符集设置为 UTF-8，
  * 防止表单提交中文参数或响应中文提示时出现乱码。
+ * <p>
+ * 重要说明：
+ * 本过滤器在 WEB-INF/web.xml 中显式注册并排在第一位（不使用 @WebFilter 注解），
+ * 防止 Tomcat 按类名字母顺序先执行 AuthFilter 并读取参数，导致 UTF-8 编码设置失效。
  */
-@WebFilter("/*")
 public class EncodingFilter implements Filter {
 
     private static final String CHARSET = "UTF-8";
