@@ -1,0 +1,34 @@
+# Maven 构建产物
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+
+# IntelliJ IDEA 本地配置
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# Eclipse / VS Code 本地配置
+.classpath
+.project
+.settings/
+.vscode/
+
+# 编译文件与日志
+*.class
+*.war
+*.ear
+*.log
+
+# 个人本地数据库配置（仓库仅保留 db.properties.example 模板）
+src/main/resources/db.properties
+
+# 操作系统临时文件
+.DS_Store
+Thumbs.db

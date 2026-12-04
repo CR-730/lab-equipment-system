@@ -1,0 +1,5 @@
+# 数据库连接配置模板（请复制本文件为 db.properties 并修改为本机 MySQL 账号密码）
+db.driver=com.mysql.cj.jdbc.Driver
+db.url=jdbc:mysql://localhost:3306/lab_equipment_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+db.username=root
+db.password=123456

@@ -1,0 +1,72 @@
+# 高校实验室设备借用与报修管理系统
+
+> **课程**：Web 开发技术（JavaWeb 期末课程设计）  
+> **架构**：原生 JSP + Servlet + JavaBean + Session / Filter + JDBC + MySQL（标准 **MVC + 三层架构**）  
+> **详细需求与接口设计**：见 [docs/系统需求与详细设计文档.md](docs/系统需求与详细设计文档.md)
+
+---
+
+## 一、统一开发环境（请务必保持一致！）
+
+为避免两人本地运行报错或 `javax` / `jakarta` 包名冲突，请统一使用以下环境：
+
+| 组件 | 推荐/统一版本 | 说明 |
+| :--- | :--- | :--- |
+| **Web 容器** | **Apache Tomcat 9.x** | 本项目使用 `javax.servlet.*`（Servlet 4.0），**请勿使用 Tomcat 10/11** |
+| **JDK** | **JDK 8 / 17 / 25**（Maven 编译目标 `1.8`） | 兼容常见 JDK 版本，建议 IDEA Project SDK 设为 8 或 17 |
+| **构建工具** | **Maven 3.9+** | 自动管理 Servlet / JSP / JSTL / MySQL 驱动依赖 |
+| **数据库** | **MySQL 8.0** | 字符集 `utf8mb4`，库名 `lab_equipment_db` |
+| **IDE** | IntelliJ IDEA | 打开 `pom.xml` 导入为 Maven 项目，配置 Tomcat 9 启动 |
+
+---
+
+## 二、本地快速启动步骤（队友拉取仓库后按顺序做）
+
+1. **拉取仓库并切到自己的开发分支**
+   ```bash
+   git clone https://github.com/2061881479a-source/lab-equipment-system.git
+   cd lab-equipment-system
+
+   # 成员 A 执行：
+   git checkout -b dev-a origin/dev-a
+
+   # 成员 B 执行：
+   git checkout -b dev-b origin/dev-b
+   ```
+2. **初始化 MySQL 数据库**
+   - 在 MySQL 8.0 中执行 `sql/init.sql`，自动创建 `lab_equipment_db` 库、4 张表以及初始测试数据。
+   - 内置测试账号：
+     - 管理员：`admin` / `123456`
+     - 学生 1：`20230001` / `123456`
+     - 学生 2：`20230002` / `123456`
+3. **配置本地数据库连接**
+   - 复制 `src/main/resources/db.properties.example` 为 `src/main/resources/db.properties`。
+   - 修改其中的 `username` 和 `password` 为你本机 MySQL 的账号密码（`db.properties` 已加入 `.gitignore`，不会被提交到 GitHub）。
+4. **IDEA 配置 Tomcat 9 运行**
+   - 在 IDEA 右上角 `Add Configuration` → `Tomcat Server (Local)` → 选择本地 **Tomcat 9**。
+   - 在 `Deployment` 中添加 `lab-equipment-system:war exploded`，Application context 建议设为 `/lab`（或 `/`）。
+   - 启动后访问 `http://localhost:8080/lab/`（或 `http://localhost:8080/`）即可看到公共底座欢迎页。
+
+---
+
+## 三、两人 55 分工与跨表契约
+
+| 成员 | 分支 | 负责数据表 | 负责核心模块 |
+| :--- | :---: | :--- | :--- |
+| **成员 A** | `dev-a` | `users`、`equipments` | 登录/注册/改密、`AuthFilter` 权限拦截、设备大厅（搜索+真分页）、设备增删改与安全删除 |
+| **成员 B** | `dev-b` | `borrow_records`、`repair_reports` | 借用申请与取消、管理员审批与归还（JDBC 事务+逾期判定）、故障报修闭环（事务锁设备）、顶部统计看板 |
+
+### 3 个约定好的跨表 DAO 方法（零循环依赖）
+- **成员 A 在 `EquipmentDAO` 中提供（供 B 在事务中调用）**：
+  1. `int updateAvailableQty(Connection conn, int equipmentId, int delta) throws SQLException;`
+  2. `int updateStatus(Connection conn, int equipmentId, String status) throws SQLException;`
+- **成员 B 在 `BorrowDAO` 中提供（供 A 删除设备前校验）**：
+  3. `boolean hasActiveBorrows(int equipmentId) throws SQLException;`
+
+---
+
+## 四、Git 协作规范（简洁 3 条）
+
+1. **`main` 保持随时可运行**：不要直接往 `main` 推半成品，所有开发在 `dev-a` / `dev-b` 进行。
+2. **每天提交备份**：提交备注写清模块，例如 `feat(A): 完成设备多条件搜索与分页`、`feat(B): 完成借用审批事务`。
+3. **阶段合并同步**：完成模块后在 GitHub 提 Pull Request 合并到 `main`，另一方执行 `git pull origin main` 同步最新代码。
