@@ -3,6 +3,7 @@ package com.lab.service;
 import com.lab.dao.BorrowDAO;
 import com.lab.dao.EquipmentDAO;
 import com.lab.dao.RepairDAO;
+import com.lab.entity.Category;
 import com.lab.entity.Equipment;
 import com.lab.util.Page;
 
@@ -23,8 +24,6 @@ public class EquipmentService {
     /** 每页固定展示条数（需求规定 8 或 10 条） */
     public static final int PAGE_SIZE = 8;
 
-    private static final Set<String> CATEGORIES =
-            new HashSet<>(Arrays.asList("开发板", "仪器仪表", "影音设备", "其他"));
     private static final Set<String> STATUSES =
             new HashSet<>(Arrays.asList("NORMAL", "REPAIRING", "OFFLINE"));
 
@@ -85,6 +84,46 @@ public class EquipmentService {
      */
     public List<Equipment> findNormal() throws SQLException {
         return equipmentDAO.findNormal();
+    }
+
+    /**
+     * 全部分类名称（筛选下拉、设备表单下拉）
+     */
+    public List<String> listCategories() throws SQLException {
+        return equipmentDAO.findAllCategoryNames();
+    }
+
+    /**
+     * 分类管理列表：分类名称 + 该分类下的设备数量
+     */
+    public List<Category> categoryStats() throws SQLException {
+        return equipmentDAO.findCategoriesWithCount();
+    }
+
+    /**
+     * 新增分类：名称非空、长度不超过 30，且不能与已有分类重名
+     */
+    public void addCategory(String name) throws SQLException {
+        name = requireText(name, "分类名称", 30);
+        if (equipmentDAO.existsCategory(name)) {
+            throw new IllegalStateException("分类“" + name + "”已存在，请勿重复添加");
+        }
+        equipmentDAO.insertCategory(name);
+    }
+
+    /**
+     * 删除分类：仍有设备使用该分类时禁止删除，避免设备分类变成无效值
+     */
+    public void deleteCategory(String name) throws SQLException {
+        name = trimToNull(name);
+        if (name == null || !equipmentDAO.existsCategory(name)) {
+            throw new IllegalStateException("分类不存在或已被删除");
+        }
+        int used = equipmentDAO.countEquipmentsByCategory(name);
+        if (used > 0) {
+            throw new IllegalStateException("该分类下仍有 " + used + " 台设备，请先调整设备分类后再删除");
+        }
+        equipmentDAO.deleteCategory(name);
     }
 
     /**
@@ -164,10 +203,10 @@ public class EquipmentService {
     /**
      * 校验设备名称、分类、存放位置与总数量
      */
-    private void validate(String name, String category, String location, int totalQty) {
+    private void validate(String name, String category, String location, int totalQty) throws SQLException {
         name = requireText(name, "设备名称", 60);
         category = trimToNull(category);
-        if (category == null || !CATEGORIES.contains(category)) {
+        if (category == null || !equipmentDAO.existsCategory(category)) {
             throw new IllegalStateException("请选择正确的设备分类");
         }
         requireText(location, "存放位置", 60);

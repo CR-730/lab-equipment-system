@@ -43,7 +43,7 @@ public class AuthFilter implements Filter {
 
     /** 允许浏览器直接访问的 JSP（其余业务 JSP 只能由 Servlet 转发进入） */
     private static final Set<String> DIRECT_JSP_PAGES = new HashSet<>(Arrays.asList(
-            "/login.jsp", "/register.jsp", "/profile.jsp"
+            "/login.jsp", "/register.jsp"
     ));
 
     /** 无需登录即可访问的 /user 接口 action */
@@ -51,9 +51,10 @@ public class AuthFilter implements Filter {
             "login", "register", "logout"
     ));
 
-    /** 管理员专属 action：设备台账维护、借用审批与归还、报修处理 */
+    /** 管理员专属 action：设备台账维护、分类管理、借用审批与归还、报修处理 */
     private static final Set<String> ADMIN_ACTIONS = new HashSet<>(Arrays.asList(
             "toAdd", "toEdit", "save", "toggleStatus", "delete",
+            "categories", "addCategory", "deleteCategory",
             "adminList", "approve", "reject", "returnEq", "fix"
     ));
 

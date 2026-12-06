@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 /**
  * 用户业务层（成员 A 负责）
@@ -99,6 +100,13 @@ public class UserService {
         userDAO.updatePassword(userId, newPassword);
         // 密码已改，之前勾选“记住登录”签发的令牌一并作废
         userDAO.clearRememberToken(userId);
+    }
+
+    /**
+     * 管理员查看注册学生列表（仅基本信息，不含密码）
+     */
+    public List<User> listStudents() throws SQLException {
+        return userDAO.findStudents();
     }
 
     /**

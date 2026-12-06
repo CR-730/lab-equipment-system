@@ -59,6 +59,15 @@ public class EquipmentServlet extends BaseServlet {
             case "delete":
                 delete(req, resp);
                 break;
+            case "categories":
+                categoryList(req, resp);
+                break;
+            case "addCategory":
+                addCategory(req, resp);
+                break;
+            case "deleteCategory":
+                deleteCategory(req, resp);
+                break;
             default:
                 resp.sendRedirect(url(req, "/equipment?action=list"));
         }
@@ -86,13 +95,58 @@ public class EquipmentServlet extends BaseServlet {
             Page<Equipment> pageBean =
                     equipmentService.query(loginUser.getRole(), keyword, category, status, pageNo);
             req.setAttribute("pageBean", pageBean);
+            req.setAttribute("categories", equipmentService.listCategories());
         } catch (SQLException e) {
             // 数据库异常时仍返回设备大厅页面，并给出明确提示
             req.setAttribute("error", "数据库访问异常，请确认 MySQL 服务已启动");
             req.setAttribute("pageBean",
                     new Page<>(Collections.<Equipment>emptyList(), 0, 1, EquipmentService.PAGE_SIZE));
+            req.setAttribute("categories", Collections.<String>emptyList());
         }
         req.getRequestDispatcher("/equipment_list.jsp").forward(req, resp);
+    }
+
+    /**
+     * 分类管理页（仅管理员）：展示全部分类及其设备数量
+     */
+    private void categoryList(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+        try {
+            req.setAttribute("categoryList", equipmentService.categoryStats());
+        } catch (SQLException e) {
+            req.setAttribute("error", "数据库访问异常，请确认 MySQL 服务已启动");
+            req.setAttribute("categoryList", Collections.emptyList());
+        }
+        req.getRequestDispatcher("/category_list.jsp").forward(req, resp);
+    }
+
+    /**
+     * 新增分类（管理员）
+     */
+    private void addCategory(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        try {
+            equipmentService.addCategory(param(req, "name"));
+            flash(req, "分类新增成功");
+        } catch (IllegalStateException e) {
+            flashError(req, e.getMessage());
+        } catch (SQLException e) {
+            flashError(req, "数据库访问异常，请稍后重试");
+        }
+        resp.sendRedirect(url(req, "/equipment?action=categories"));
+    }
+
+    /**
+     * 删除分类（管理员）：分类下仍有设备时由 Service 拦截
+     */
+    private void deleteCategory(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        try {
+            equipmentService.deleteCategory(param(req, "name"));
+            flash(req, "分类删除成功");
+        } catch (IllegalStateException e) {
+            flashError(req, e.getMessage());
+        } catch (SQLException e) {
+            flashError(req, "数据库访问异常，请稍后重试");
+        }
+        resp.sendRedirect(url(req, "/equipment?action=categories"));
     }
 
     /**
@@ -100,6 +154,7 @@ public class EquipmentServlet extends BaseServlet {
      */
     private void toAdd(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         req.setAttribute("mode", "add");
+        loadCategories(req);
         req.getRequestDispatcher("/equipment_form.jsp").forward(req, resp);
     }
 
@@ -117,6 +172,7 @@ public class EquipmentServlet extends BaseServlet {
             }
             req.setAttribute("mode", "edit");
             req.setAttribute("equipment", equipment);
+            loadCategories(req);
             req.getRequestDispatcher("/equipment_form.jsp").forward(req, resp);
         } catch (SQLException e) {
             flashError(req, "数据库访问异常，请稍后重试");
@@ -201,6 +257,19 @@ public class EquipmentServlet extends BaseServlet {
         req.setAttribute("mode", mode);
         req.setAttribute("equipment", form);
         req.setAttribute("error", error);
+        loadCategories(req);
         req.getRequestDispatcher("/equipment_form.jsp").forward(req, resp);
+    }
+
+    /**
+     * 为设备表单准备分类下拉数据；数据库异常时退回空列表并提示
+     */
+    private void loadCategories(HttpServletRequest req) {
+        try {
+            req.setAttribute("categories", equipmentService.listCategories());
+        } catch (SQLException e) {
+            req.setAttribute("categories", Collections.<String>emptyList());
+            req.setAttribute("error", "数据库访问异常，请确认 MySQL 服务已启动");
+        }
     }
 }

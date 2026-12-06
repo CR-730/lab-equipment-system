@@ -1,5 +1,6 @@
 package com.lab.dao;
 
+import com.lab.entity.Category;
 import com.lab.entity.Equipment;
 import com.lab.util.DBUtil;
 
@@ -199,6 +200,94 @@ public class EquipmentDAO {
         String sql = "SELECT id, name, category, location, total_qty, available_qty, status, created_at"
                 + " FROM equipments WHERE status = 'NORMAL' ORDER BY id ASC";
         return queryList(sql);
+    }
+
+    /**
+     * 查询全部分类名称（设备表单下拉、筛选下拉与业务校验使用）
+     */
+    public List<String> findAllCategoryNames() throws SQLException {
+        String sql = "SELECT name FROM equipment_categories ORDER BY id ASC";
+        List<String> names = new ArrayList<>();
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                names.add(rs.getString("name"));
+            }
+        }
+        return names;
+    }
+
+    /**
+     * 分类管理页：查询分类及其设备数量（LEFT JOIN 统计，未使用的分类数量为 0）
+     */
+    public List<Category> findCategoriesWithCount() throws SQLException {
+        String sql = "SELECT c.name, COUNT(e.id) AS equipment_count"
+                + " FROM equipment_categories c"
+                + " LEFT JOIN equipments e ON e.category = c.name"
+                + " GROUP BY c.id, c.name ORDER BY c.id ASC";
+        List<Category> list = new ArrayList<>();
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                list.add(new Category(rs.getString("name"), rs.getInt("equipment_count")));
+            }
+        }
+        return list;
+    }
+
+    /**
+     * 判断分类是否存在（新增设备/编辑设备时校验分类合法）
+     */
+    public boolean existsCategory(String name) throws SQLException {
+        String sql = "SELECT 1 FROM equipment_categories WHERE name = ? LIMIT 1";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    /**
+     * 新增分类，返回受影响行数
+     */
+    public int insertCategory(String name) throws SQLException {
+        String sql = "INSERT INTO equipment_categories (name) VALUES (?)";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            return ps.executeUpdate();
+        }
+    }
+
+    /**
+     * 删除分类（仅允许删除未被任何设备使用的分类，由 Service 先行校验）
+     */
+    public int deleteCategory(String name) throws SQLException {
+        String sql = "DELETE FROM equipment_categories WHERE name = ?";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            return ps.executeUpdate();
+        }
+    }
+
+    /**
+     * 统计某分类下的设备数量（删除分类前校验）
+     */
+    public int countEquipmentsByCategory(String name) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM equipments WHERE category = ?";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
     }
 
     /**

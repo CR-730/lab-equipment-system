@@ -11,11 +11,12 @@ import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.Collections;
 
 /**
  * 用户认证控制器
  * <p>
- * 统一入口 /user，按 action 参数分发：login / register / logout / changePwd。
+ * 统一入口 /user，按 action 参数分发：login / register / logout / profile / changePwd。
  * 本类只做三件事：取参数 -> 调 Service -> 转发或重定向，不写任何 SQL。
  */
 @WebServlet({"/user", "/home"})
@@ -52,6 +53,9 @@ public class UserServlet extends BaseServlet {
                 break;
             case "changePwd":
                 changePwd(req, resp);
+                break;
+            case "profile":
+                profile(req, resp);
                 break;
             default:
                 resp.sendRedirect(url(req, "/login.jsp"));
@@ -141,6 +145,26 @@ public class UserServlet extends BaseServlet {
     }
 
     /**
+     * 个人中心：普通学生只含“个人信息”；管理员额外加载“学生信息”（不含密码）
+     */
+    private void profile(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+        User loginUser = getLoginUser(req);
+        if (loginUser == null) {
+            resp.sendRedirect(url(req, "/login.jsp"));
+            return;
+        }
+        if ("ADMIN".equals(loginUser.getRole())) {
+            try {
+                req.setAttribute("students", userService.listStudents());
+            } catch (SQLException e) {
+                req.setAttribute("students", Collections.emptyList());
+                req.setAttribute("error", "学生信息加载失败，请确认 MySQL 服务已启动");
+            }
+        }
+        req.getRequestDispatcher("/profile.jsp").forward(req, resp);
+    }
+
+    /**
      * 修改密码：成功后重定向个人中心并提示
      */
     private void changePwd(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -155,13 +179,13 @@ public class UserServlet extends BaseServlet {
                     req.getParameter("newPassword"),
                     req.getParameter("confirmPassword"));
             flash(req, "密码修改成功，下次登录请使用新密码");
-            resp.sendRedirect(url(req, "/profile.jsp"));
+            resp.sendRedirect(url(req, "/user?action=profile"));
         } catch (IllegalStateException e) {
             req.setAttribute("error", e.getMessage());
-            req.getRequestDispatcher("/profile.jsp").forward(req, resp);
+            profile(req, resp);
         } catch (SQLException e) {
             req.setAttribute("error", "数据库访问异常，请稍后重试");
-            req.getRequestDispatcher("/profile.jsp").forward(req, resp);
+            profile(req, resp);
         }
     }
 }

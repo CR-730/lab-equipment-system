@@ -8,6 +8,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 用户表数据访问层（成员 A 负责）
@@ -44,6 +46,31 @@ public class UserDAO {
                 return rs.next() ? mapRow(rs) : null;
             }
         }
+    }
+
+    /**
+     * 查询全部注册学生（管理员在个人中心“学生信息”中使用）
+     * <p>
+     * 只查询展示所需字段，不查询 password，避免密码进入页面与日志。
+     */
+    public List<User> findStudents() throws SQLException {
+        String sql = "SELECT id, username, real_name, role, created_at FROM users "
+                + "WHERE role = 'STUDENT' ORDER BY id ASC";
+        List<User> list = new ArrayList<>();
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                User user = new User();
+                user.setId(rs.getInt("id"));
+                user.setUsername(rs.getString("username"));
+                user.setRealName(rs.getString("real_name"));
+                user.setRole(rs.getString("role"));
+                user.setCreatedAt(rs.getTimestamp("created_at"));
+                list.add(user);
+            }
+        }
+        return list;
     }
 
     /**

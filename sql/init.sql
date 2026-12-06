@@ -1,7 +1,7 @@
 -- ============================================================
 -- 高校实验室设备借用与报修管理系统 - 数据库初始化脚本
 -- 适用版本：MySQL 8.0+
--- 包含：建库 + 4 张核心表 + 演示数据（10 个用户、40 台设备、28 条借用记录、6 条报修记录）
+-- 包含：建库 + 5 张核心表 + 演示数据（10 个用户、4 个设备分类、40 台设备、28 条借用记录、6 条报修记录）
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS `lab_equipment_db`
@@ -14,6 +14,7 @@ USE `lab_equipment_db`;
 DROP TABLE IF EXISTS `borrow_records`;
 DROP TABLE IF EXISTS `repair_reports`;
 DROP TABLE IF EXISTS `equipments`;
+DROP TABLE IF EXISTS `equipment_categories`;
 DROP TABLE IF EXISTS `users`;
 
 -- ------------------------------------------------------------
@@ -33,12 +34,23 @@ CREATE TABLE `users` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户表';
 
 -- ------------------------------------------------------------
--- 2. 设备台账表
+-- 2. 设备分类表
+-- ------------------------------------------------------------
+CREATE TABLE `equipment_categories` (
+    `id`         INT         NOT NULL AUTO_INCREMENT COMMENT '分类 ID',
+    `name`       VARCHAR(30) NOT NULL COMMENT '分类名称（唯一）',
+    `created_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_category_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='设备分类字典表';
+
+-- ------------------------------------------------------------
+-- 3. 设备台账表
 -- ------------------------------------------------------------
 CREATE TABLE `equipments` (
     `id`            INT          NOT NULL AUTO_INCREMENT COMMENT '设备 ID',
     `name`          VARCHAR(60)  NOT NULL COMMENT '设备名称',
-    `category`      VARCHAR(30)  NOT NULL COMMENT '设备分类（开发板/仪器仪表/影音设备/其他）',
+    `category`      VARCHAR(30)  NOT NULL COMMENT '设备分类（取值来自 equipment_categories.name）',
     `location`      VARCHAR(60)  NOT NULL COMMENT '存放位置',
     `total_qty`     INT          NOT NULL DEFAULT 1 COMMENT '设备总数量',
     `available_qty` INT          NOT NULL DEFAULT 1 COMMENT '当前可用库存',
@@ -48,7 +60,7 @@ CREATE TABLE `equipments` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='实验室设备台账表';
 
 -- ------------------------------------------------------------
--- 3. 故障报修表
+-- 4. 故障报修表
 -- ------------------------------------------------------------
 CREATE TABLE `repair_reports` (
     `id`           INT          NOT NULL AUTO_INCREMENT COMMENT '报修单 ID',
@@ -66,7 +78,7 @@ CREATE TABLE `repair_reports` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='设备故障报修表';
 
 -- ------------------------------------------------------------
--- 4. 借用记录表
+-- 5. 借用记录表
 -- ------------------------------------------------------------
 CREATE TABLE `borrow_records` (
     `id`                   INT          NOT NULL AUTO_INCREMENT COMMENT '借用记录 ID',
@@ -103,6 +115,13 @@ INSERT INTO `users` (`id`, `username`, `password`, `real_name`, `role`) VALUES
 (8,  '20230007', '123456', '吴昊',   'STUDENT'),
 (9,  '20230008', '123456', '郑雪',   'STUDENT'),
 (10, '20230009', '123456', '孙悦',   'STUDENT');
+
+-- 设备分类字典：管理员可在“分类管理”页面新增/删除，新增设备时的分类下拉即取自本表
+INSERT INTO `equipment_categories` (`id`, `name`) VALUES
+(1, '开发板'),
+(2, '仪器仪表'),
+(3, '影音设备'),
+(4, '其他');
 
 -- 设备：共 40 台（每页 8 条，设备大厅共 5 页），available_qty = total_qty - 已借出未还数量
 INSERT INTO `equipments` (`id`, `name`, `category`, `location`, `total_qty`, `available_qty`, `status`) VALUES

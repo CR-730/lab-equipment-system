@@ -34,11 +34,13 @@
                     <div class="col-md-6 mb-3">
                         <label class="form-label" for="category">设备分类</label>
                         <select class="form-select" id="category" name="category" required>
-                            <option value="开发板" ${equipment.category == '开发板' ? 'selected' : ''}>开发板</option>
-                            <option value="仪器仪表" ${equipment.category == '仪器仪表' ? 'selected' : ''}>仪器仪表</option>
-                            <option value="影音设备" ${equipment.category == '影音设备' ? 'selected' : ''}>影音设备</option>
-                            <option value="其他" ${equipment.category == '其他' ? 'selected' : ''}>其他</option>
+                            <c:forEach items="${categories}" var="cat">
+                                <option value="${cat}" ${equipment.category == cat ? 'selected' : ''}><c:out value="${cat}"/></option>
+                            </c:forEach>
                         </select>
+                        <div class="form-text">
+                            没有合适的分类？<a href="${pageContext.request.contextPath}/equipment?action=categories">前往分类管理</a>
+                        </div>
                     </div>
 
                     <div class="col-md-6 mb-3">

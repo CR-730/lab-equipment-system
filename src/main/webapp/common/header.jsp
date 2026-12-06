@@ -71,7 +71,19 @@
                                 <i class="bi bi-tools me-1"></i>报修处理
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="${pageContext.request.contextPath}/equipment?action=categories">
+                                <i class="bi bi-tags me-1"></i>分类管理
+                            </a>
+                        </li>
                     </c:if>
+
+                    <!-- 个人中心：所有登录用户共用入口 -->
+                    <li class="nav-item">
+                        <a class="nav-link" href="${pageContext.request.contextPath}/user?action=profile">
+                            <i class="bi bi-person-gear me-1"></i>个人中心
+                        </a>
+                    </li>
                 </c:if>
             </ul>
 
@@ -80,7 +92,7 @@
                 <c:choose>
                     <c:when test="${not empty sessionScope.loginUser}">
                         <li class="nav-item">
-                            <a class="nav-link" href="${pageContext.request.contextPath}/profile.jsp">
+                            <a class="nav-link" href="${pageContext.request.contextPath}/user?action=profile">
                                 <i class="bi bi-person-circle me-1"></i>${sessionScope.loginUser.realName}
                                 <span class="badge ${sessionScope.loginUser.role == 'ADMIN' ? 'bg-primary' : 'bg-success'} ms-1">
                                     ${sessionScope.loginUser.role == 'ADMIN' ? '管理员' : '学生'}
